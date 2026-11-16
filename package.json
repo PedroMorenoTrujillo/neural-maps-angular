@@ -1,0 +1,31 @@
+{
+  "name": "@neural-maps/angular",
+  "version": "0.0.2",
+  "description": "Angular adapter for Neural Maps.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "@angular/core": "^22.2.3",
+    "@angular/common": "^22.2.3",
+    "@neural-maps/web": "0.0.2"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "setup": "node tooling/setup-local.mjs",
+    "build": "ngc -p tsconfig.json",
+    "test": "npm run build",
+    "pack:local": "npm pack --ignore-scripts --pack-destination artifacts --cache artifacts/.npm-cache",
+    "check": "npm test && npm run pack:local && node tooling/verify-package.mjs"
+  }
+}

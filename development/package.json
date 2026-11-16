@@ -1,0 +1,17 @@
+{
+  "name": "neural-maps-angular-development",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local build/test tools only; excluded from library archives.",
+  "devDependencies": {
+    "@angular/common": "22.2.3",
+    "@angular/compiler": "22.2.3",
+    "@angular/compiler-cli": "22.2.3",
+    "@angular/core": "22.2.3",
+    "@neural-charts/web": "1.1.0",
+    "@neural-maps/core": "file:../../neural-maps-core",
+    "@neural-maps/web": "file:../../neural-maps-web",
+    "rxjs": "7.8.2",
+    "typescript": "6.0.3"
+  }
+}

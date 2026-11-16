@@ -1,0 +1,55 @@
+# @neural-maps/angular
+
+Independent Angular adapter for Neural Maps. The `NeuralMap` standalone component wraps `@neural-maps/web`, forwards options/events, manages lifecycle and provides Angular-owned SVG fallback nodes. It does not contain a geographic engine or another Web renderer.
+
+Web is a peer dependency; it uses Core. Angular dependencies are peers too. Development uses the sibling Core/Web packages through their public package exports; root release metadata retains package versions, not filesystem paths.
+
+```ts
+import {NeuralMap} from '@neural-maps/angular';
+// Add NeuralMap to a standalone component's imports:
+// <nm-map [data]="preparedData" [options]="mapOptions"
+//   (featureSelect)="onFeature($event)" />
+```
+
+The data must be a successful Core `prepareMap` result. Browser rendering delegates to Web; initial SVG fallback covers base geometry, area/cell/cartogram, point/bubble/cluster, line/flow and XYZ raster layers. Angular application hydration, physical-device and full screen-reader acceptance remain pending. Native adaptation is deferred.
+
+The `mapReady` output exposes the mounted Web controller for optional modules such as `createDrilldown`. The component still owns controller destruction, which cancels pending drilldown loaders. An external Angular data/options input update reapplies the input source; recreate navigation when changing its root. `rasterTileEvent` forwards tile load/error events. Other outputs include feature/point/cluster/route/area/tile selection, camera and layer visibility. `setView`, `fitBounds` and `setLayerVisibility` delegate to the mounted Web controller.
+
+## Insets, labels and optional modules
+
+The fallback SVG renders main/inset scenes with their own projection, field and camera, sharing label planning and symbol geometry with Web. After mount, `insetCameraChange` forwards controlled proposals and the facade exposes `setInsetView`, `setInsetCamera`, `focus(id, viewId)` and `resetView(viewId)`.
+
+Use `mapReady` to attach optional Web modules such as `createPointEditor`. Apply accepted proposals through immutable prepared point models and Angular signals. `rebindFlowLayer` can resolve the matching flow models before updating the options signal. Destroying the Web owner also destroys its editor. The showcase has a generated example compiled with strict templates. Real SSR/hydration, pointer capture, mobile and assistive-technology acceptance remain pending.
+
+## Color legends
+
+Angular-owned fallback SVG also renders the public Web color-legend model: linear/logarithmic gradients, reversed palettes, class swatches, formatted ticks, missing-value keys and the configured class page. It uses the same primitive positions and viewport clipping as Web, with independent clip/gradient IDs for each component. Text is bound through Angular nodes; no HTML injection or duplicate geographic rendering is used.
+
+After mount, `setColorLegendPage(id, page)` delegates to Web and `colorLegendPageChange` emits `{context, page}` while preserving the caller's options callback. `exportColorLegendSvg()` returns the standalone legend export, including before mount. The fallback is static; live class pagination belongs to the Web owner. Real server rendering/hydration, browser layout and screen-reader acceptance remain pending.
+
+## Annotation overlays
+
+The Angular fallback renders labels/connectors, circles, rectangles, polylines and polygons from the public Web annotation model inside their resolved main/inset view clips. Geometry is already in view pixels, so the wrapper does not reapply the camera transform or create geographic features. Map annotations precede screen annotations, and shape/text nodes remain Angular-owned with accessible names.
+
+After mount, `annotationSelect` forwards the planned annotation and preserves the caller's options callback. `exportAnnotationsJson()` returns original prepared annotation layers with the `neural-map-annotations-export/1` schema, including before mount. The fallback is static and does not attach annotation interactions; dragging, real server hydration and assistive-technology acceptance are still pending.
+
+## Local development
+
+The root `package.json` is the library's release manifest. `development/` is a private npm project for build/test tools and local sibling packages; it is excluded from library archives. This keeps unpublished local package paths out of runtime dependencies. Its lockfile is committed only when the user authorizes versioning; dependency installation does not publish anything.
+
+Use Node.js 24.15+ (or a version supported by Angular 22 when working on Angular).
+
+```sh
+npm run setup
+npm run check
+```
+
+`setup` installs the locked development dependencies and links root `node_modules` to that private directory. `check` compiles, verifies available tests and creates an npm archive under ignored `artifacts/`; it does not publish. The generated `dist/`, dependency directories and archives are ignored by Git.
+
+The libraries are experimental 0.0.2 snapshots, not complete Highcharts Maps parity. Current user authorization permits local work only: no commits, remote creation, pushes, npm publication or showcase deployment without explicit permission.
+
+Place `neural-maps-core`, `neural-maps-web` and this repository next to each other. Setup and build/check them in Core → Web → Angular order. `npm run check` compiles Angular partial AOT with strict templates and verifies the package archive/peer dependency contract. No source import or TypeScript project reference points into another repository.
+
+The private showcase remains separate. The historical monorepo is preserved only as a backup.
+
+MIT, copyright 2026 Pedro Moreno Trujillo.
