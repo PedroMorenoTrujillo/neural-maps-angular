@@ -27,6 +27,12 @@ Angular-owned fallback SVG also renders the public Web color-legend model: linea
 
 After mount, `setColorLegendPage(id, page)` delegates to Web and `colorLegendPageChange` emits `{context, page}` while preserving the caller's options callback. `exportColorLegendSvg()` returns the standalone legend export, including before mount. The fallback is static; live class pagination belongs to the Web owner. Real server rendering/hydration, browser layout and screen-reader acceptance remain pending.
 
+Color classes can be filtered through `options.hiddenColorClasses`, independently for the source map (`regions`) and each scalar layer (`layers[layerId]`). Indices refer to the original class order, with inclusive first-match classification. Core filters drawing and picking while retaining the original prepared sources, values and color domains. Angular renders those canonical frames; it does not replace a missing measurement or remove original regions from the prepared map.
+
+`colorLegend.classToggle` opts into `'automatic'` or `'controlled'` live class controls; its default is `'disabled'`. Automatic controls apply the change. Controlled controls emit a proposal without changing the accepted scene until the application supplies new options or explicitly calls `setColorClassVisibility(legendId, classIndex, visible)`. That facade method delegates an explicit application command to Web, even when native controls are controlled. The `colorClassVisibilityChange` output forwards the public event, including its complete proposed `hiddenClasses` state and `applied` flag, while preserving `options.onColorClassVisibilityChange`.
+
+The initial SVG and standalone legend export retain all legend classes and bind their accepted dimming and line-through presentation. They expose no inactive buttons. `colorLegend.indicator: true` enables transient value/class feedback in the mounted Web legend; the server fallback and standalone export do not invent a hover value. Native class controls, keyboard handling and feedback belong to the mounted Web owner, outside geographic gestures.
+
 ## Annotation overlays
 
 The Angular fallback renders labels/connectors, circles, rectangles, polylines and polygons from the public Web annotation model inside their resolved main/inset view clips. Geometry is already in view pixels, so the wrapper does not reapply the camera transform or create geographic features. Map annotations precede screen annotations, and shape/text nodes remain Angular-owned with accessible names.

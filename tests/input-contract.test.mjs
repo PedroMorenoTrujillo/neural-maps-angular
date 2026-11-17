@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {formatDiagnostics,performCompilation,readConfiguration} from '@angular/compiler-cli';
 
-test('strict Angular AOT consumer accepts public bubble dimensions and rich tooltip input types',async()=>{
+test('strict Angular AOT consumer accepts bubble, rich tooltip and color class input/output contracts',async()=>{
   const output=await mkdtemp(join(tmpdir(),'neural-angular-input-contract-'));
   try{
     const root=fileURLToPath(new URL('../',import.meta.url)),fixture=fileURLToPath(new URL('./fixtures/input-contract.ts',import.meta.url));
