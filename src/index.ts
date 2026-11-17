@@ -1,6 +1,6 @@
 import {afterNextRender,ChangeDetectionStrategy,Component,computed,DestroyRef,effect,ElementRef,inject,input,output,signal,viewChild} from '@angular/core';
-import {createMap,renderMapSvg,planWebMap,getMapLabels,pointSymbolPath,getColorLegends,colorLegendViewport,renderColorLegendsSvg,getMapAnnotations,getBubbleLegends,bubbleLegendViewport,renderBubbleLegendsSvg,getPatternDefinitions,getFrameMapPatterns,getFramePatternFill} from '@neural-maps/web';
-import type {MapController,MapOptions,PreparedMap,MapRegion,MapCamera,MapFrame,PlannedPoint,PlannedRoute,AreaHit,TilePoint,Position,Bounds,FitBoundsOptions,RasterTileEvent,MapInsetFrame,MapColorLegendContext,MapColorLegendPanel,PlannedAnnotation,MapEvent,MapItemKind} from '@neural-maps/web';
+import {createMap,renderMapSvg,planWebMap,getMapLabels,pointSymbolPath,getColorLegends,colorLegendViewport,renderColorLegendsSvg,getMapAnnotations,getBubbleLegends,bubbleLegendViewport,renderBubbleLegendsSvg,getPatternDefinitions,getFrameMapPatterns,getFramePatternFill,getFrameMapAppearance,resolveRegionStyle,mapCreditItems} from '@neural-maps/web';
+import type {MapController,MapOptions,PreparedMap,MapRegion,MapCamera,MapFrame,PlannedPoint,PlannedRoute,AreaHit,TilePoint,Position,Bounds,FitBoundsOptions,RasterTileEvent,MapInsetFrame,MapColorLegendContext,MapColorLegendPanel,PlannedAnnotation,MapEvent,MapItemKind,MapItemContext,MapRegionGeometry} from '@neural-maps/web';
 interface SceneView {readonly id:string;readonly frame:MapFrame;readonly x:number;readonly y:number;readonly width:number;readonly height:number;readonly inset:MapInsetFrame|undefined;readonly clipId:string;readonly patternNamespace:string;}
 let sceneInstances=0;
 /** Angular owns fallback SVG nodes during SSR and hydration. One Web owner
@@ -11,9 +11,12 @@ let sceneInstances=0;
   template:`<div #surface></div>
   @if (!mounted()) {
     @if (fallback(); as frame) {
-      <svg xmlns="http://www.w3.org/2000/svg" [attr.viewBox]="'0 0 '+frame.width+' '+frame.height" role="img" [attr.aria-label]="options().title ?? 'Mapa'">
+      @let appearance = sceneAppearance(frame);
+      <svg [attr.font-family]="appearance.fontFamily" xmlns="http://www.w3.org/2000/svg" [attr.viewBox]="'0 0 '+frame.width+' '+frame.height" role="img" [attr.aria-label]="options().title ?? 'Mapa'">
         <title>{{options().title ?? 'Neural Maps'}}</title><desc>{{frame.source.attribution}}</desc>
-        <rect width="100%" height="100%" fill="#f5f8fc"/>
+        <defs><clipPath [attr.id]="frameClipId"><rect [attr.width]="frame.width" [attr.height]="frame.height" [attr.rx]="appearance.borderRadius"/></clipPath></defs>
+        <g [attr.clip-path]="'url(#'+frameClipId+')'">
+        <rect data-map-background="" width="100%" height="100%" [attr.fill]="appearance.background"/>
         @for (view of sceneViews(frame); track view.id) {
           @let scene = view.frame;
           <svg [attr.x]="view.x" [attr.y]="view.y" [attr.width]="view.width" [attr.height]="view.height" [style.width.px]="view.width" [style.height.px]="view.height" [attr.viewBox]="'0 0 '+scene.width+' '+scene.height" overflow="hidden" role="group" [attr.aria-label]="view.inset?.name ?? 'Mapa principal'">
@@ -35,7 +38,7 @@ let sceneInstances=0;
               }
             </defs>
             <g [attr.clip-path]="'url(#'+view.clipId+')'">
-              <rect [attr.width]="scene.width" [attr.height]="scene.height" [attr.fill]="view.inset?.background ?? '#f5f8fc'"/>
+              <rect [attr.width]="scene.width" [attr.height]="scene.height" [attr.fill]="view.inset?.background ?? appearance.background"/>
         @for (layer of scene.rasterLayers; track layer.id) {
           <g [attr.opacity]="layer.opacity">
             @for (tile of layer.tiles; track tile.key) { <image [attr.href]="tile.url" crossorigin="anonymous" [attr.x]="tile.x" [attr.y]="tile.y" [attr.width]="tile.size" [attr.height]="tile.size" preserveAspectRatio="none"/> }
@@ -43,16 +46,16 @@ let sceneInstances=0;
         }
         <g [attr.transform]="sceneTransform(scene)">
         @for (feature of scene.baseFeatures; track feature.id) {
-          @if (feature.path) { <path [attr.d]="feature.path" [attr.fill]="scenePatternFill(view,'region',feature.id,feature.name,feature.value,feature.color)" fill-rule="evenodd" stroke="#ffffff" stroke-width="0.65" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
-          @if (feature.linePath) { <path [attr.d]="feature.linePath" fill="none" [attr.stroke]="scenePatternFill(view,'region',feature.id,feature.name,feature.value,feature.color)" stroke-width="1.5" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
-          @for (point of feature.points; track $index) { <circle [attr.cx]="point.x" [attr.cy]="point.y" r="3" [attr.fill]="scenePatternFill(view,'region',feature.id,feature.name,feature.value,feature.color)"><title>{{feature.name}}</title></circle> }
+          @if (feature.path) { @let style = sceneRegionStyle(view,feature,'area'); <path class="nm-region nm-region-area" data-region-geometry="area" [attr.data-region-state]="style.state" [attr.d]="feature.path" [attr.fill]="style.fill" fill-rule="evenodd" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
+          @if (feature.linePath) { @let style = sceneRegionStyle(view,feature,'line'); <path class="nm-region nm-region-line" data-region-geometry="line" [attr.data-region-state]="style.state" [attr.d]="feature.linePath" fill="none" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
+          @for (point of feature.points; track $index) { @let style = sceneRegionStyle(view,feature,'point'); <circle class="nm-region nm-region-point" data-region-geometry="point" [attr.data-region-state]="style.state" [attr.cx]="point.x" [attr.cy]="point.y" r="3" [attr.fill]="style.fill" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null"><title>{{feature.name}}</title></circle> }
         }
           @for (layer of scene.areaLayers; track layer.id) {
-            <g [attr.stroke]="layer.style.stroke" [attr.stroke-width]="layer.style.strokeWidth" [attr.opacity]="layer.style.opacity" [attr.stroke-dasharray]="layer.style.dash.join(' ')">
+            <g [attr.opacity]="layer.style.opacity">
               @for (feature of layer.features; track feature.id) {
-                @if (feature.path) { <path [attr.d]="feature.path" [attr.fill]="scenePatternFill(view,'area',feature.id,feature.name,feature.value,feature.color,layer.id)" fill-rule="evenodd" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
-                @if (feature.linePath) { <path [attr.d]="feature.linePath" fill="none" [attr.stroke]="scenePatternFill(view,'area',feature.id,feature.name,feature.value,feature.color,layer.id)" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
-                @for (point of feature.points; track $index) { <circle [attr.cx]="point.x" [attr.cy]="point.y" r="3" [attr.fill]="scenePatternFill(view,'area',feature.id,feature.name,feature.value,feature.color,layer.id)"><title>{{feature.name}}</title></circle> }
+                @if (feature.path) { @let style = sceneRegionStyle(view,feature,'area',layer); <path class="nm-region nm-region-area" data-region-geometry="area" [attr.data-region-state]="style.state" [attr.d]="feature.path" [attr.fill]="style.fill" fill-rule="evenodd" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
+                @if (feature.linePath) { @let style = sceneRegionStyle(view,feature,'line',layer); <path class="nm-region nm-region-line" data-region-geometry="line" [attr.data-region-state]="style.state" [attr.d]="feature.linePath" fill="none" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
+                @for (point of feature.points; track $index) { @let style = sceneRegionStyle(view,feature,'point',layer); <circle class="nm-region nm-region-point" data-region-geometry="point" [attr.data-region-state]="style.state" [attr.cx]="point.x" [attr.cy]="point.y" r="3" [attr.fill]="style.fill" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null"><title>{{feature.name}}</title></circle> }
               }
             </g>
           }
@@ -76,7 +79,7 @@ let sceneInstances=0;
               @if (point.symbol === 'circle') { <circle cx="0" cy="0" [attr.transform]="'translate('+point.x+','+point.y+')'" [attr.r]="point.radius" [attr.fill]="scenePatternFill(view,point.count > 1 ? 'cluster' : layer.type,point.id,point.name,point.value,point.color,layer.id)" [attr.fill-opacity]="point.opacity" [attr.stroke]="point.stroke" [attr.stroke-width]="point.strokeWidth"><title>{{point.name}}</title></circle> }
               @else { <path stroke-linejoin="round" [attr.d]="symbolPath(point)" [attr.transform]="'translate('+point.x+','+point.y+')'" [attr.fill]="scenePatternFill(view,point.count > 1 ? 'cluster' : layer.type,point.id,point.name,point.value,point.color,layer.id)" [attr.fill-opacity]="point.opacity" [attr.stroke]="point.stroke" [attr.stroke-width]="point.strokeWidth"><title>{{point.name}}</title></path> }
             }
-            @if (point.count > 1) { <text [attr.x]="point.x" [attr.y]="point.y" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-size="11">{{point.count}}</text> }
+            @if (point.count > 1) { <text [attr.x]="point.x" [attr.y]="point.y" text-anchor="middle" dominant-baseline="middle" [attr.fill]="appearance.contrastText" [attr.font-family]="appearance.fontFamily" font-size="11">{{point.count}}</text> }
           }
         }
         @for (marker of scene.markers; track marker.id) {
@@ -136,12 +139,12 @@ let sceneInstances=0;
                     <line [attr.x1]="line.x1" [attr.y1]="line.y1" [attr.x2]="line.x2" [attr.y2]="line.y2" [attr.stroke]="legend.scene.textColor"/>
                   }
                   @for (text of panel.texts; track $index) {
-                    <text [attr.x]="text.x" [attr.y]="text.y" [attr.text-anchor]="text.anchor" font-family="Inter,system-ui,sans-serif" [attr.font-size]="legend.scene.fontSize" [attr.font-weight]="text.bold ? 600 : 400" [attr.fill]="legend.scene.textColor">{{text.text}}</text>
+                    <text [attr.x]="text.x" [attr.y]="text.y" [attr.text-anchor]="text.anchor" [attr.font-family]="legend.scene.fontFamily" [attr.font-size]="legend.scene.fontSize" [attr.font-weight]="text.bold ? 600 : 400" [attr.fill]="legend.scene.textColor">{{text.text}}</text>
                   }
                 </g>
               }
               @if (legend.scene.hiddenCount) {
-                <text x="10" [attr.y]="legend.scene.height+16" font-family="system-ui,sans-serif" [attr.font-size]="legend.scene.fontSize" [attr.fill]="legend.scene.textColor">+{{legend.scene.hiddenCount}} escalas</text>
+                <text x="10" [attr.y]="legend.scene.height+16" [attr.font-family]="legend.scene.fontFamily" [attr.font-size]="legend.scene.fontSize" [attr.fill]="legend.scene.textColor">+{{legend.scene.hiddenCount}} escalas</text>
               }
             </g>
           </g>
@@ -158,20 +161,22 @@ let sceneInstances=0;
                     <path stroke-linejoin="round" [attr.data-bubble-value]="glyph.value" [attr.d]="glyph.path" [attr.transform]="'translate('+glyph.x+','+glyph.y+')'" [attr.fill]="glyph.color" [attr.fill-opacity]="glyph.opacity" [attr.stroke]="glyph.stroke" [attr.stroke-width]="glyph.strokeWidth"><title>{{glyph.label}}</title></path>
                   }
                   @for (text of panel.texts; track $index) {
-                    <text [attr.x]="text.x" [attr.y]="text.y" [attr.text-anchor]="text.anchor" font-family="Inter,system-ui,sans-serif" [attr.font-size]="legend.scene.fontSize" [attr.font-weight]="text.bold ? 600 : 400" [attr.fill]="legend.scene.textColor">{{text.text}}</text>
+                    <text [attr.x]="text.x" [attr.y]="text.y" [attr.text-anchor]="text.anchor" [attr.font-family]="legend.scene.fontFamily" [attr.font-size]="legend.scene.fontSize" [attr.font-weight]="text.bold ? 600 : 400" [attr.fill]="legend.scene.textColor">{{text.text}}</text>
                   }
                 </g>
               }
               @if (legend.scene.hiddenCount) {
-                <text x="10" [attr.y]="legend.scene.height+16" font-family="system-ui,sans-serif" [attr.font-size]="legend.scene.fontSize" [attr.fill]="legend.scene.textColor">+{{legend.scene.hiddenCount}} escalas de tamaño</text>
+                <text x="10" [attr.y]="legend.scene.height+16" [attr.font-family]="legend.scene.fontFamily" [attr.font-size]="legend.scene.fontSize" [attr.fill]="legend.scene.textColor">+{{legend.scene.hiddenCount}} escalas de tamaño</text>
               }
             </g>
           </g>
         }
-        @if (frame.rasterLayers.length) {
-          <rect x="0" [attr.y]="frame.height - 20" [attr.width]="frame.width" height="20" fill="#ffffff" fill-opacity="0.9"/>
-          <text x="8" [attr.y]="frame.height - 6" font-family="system-ui,sans-serif" font-size="10" fill="#334155" [attr.textLength]="rasterCreditLength(frame)" lengthAdjust="spacingAndGlyphs">{{rasterCreditText(frame)}}</text>
+        @if (sceneCredits(frame).length) {
+          <rect x="0" [attr.y]="frame.height-appearance.credits.fontSize-10" [attr.width]="frame.width" [attr.height]="appearance.credits.fontSize+10" [attr.fill]="appearance.surface" fill-opacity="0.9"/>
+          <text x="8" [attr.y]="frame.height-6" [attr.font-family]="appearance.fontFamily" [attr.font-size]="appearance.credits.fontSize" [attr.fill]="appearance.mutedTextColor" [attr.textLength]="rasterCreditLength(frame)" lengthAdjust="spacingAndGlyphs">@for (credit of sceneCredits(frame); track $index) {@if ($index) { · }@if (credit.href) {<a [attr.href]="credit.href" target="_blank" rel="noopener noreferrer">{{credit.text}}</a>}@else {{{credit.text}}}}</text>
         }
+        @if (appearance.borderWidth) { <rect data-map-border="" [attr.x]="appearance.borderWidth/2" [attr.y]="appearance.borderWidth/2" [attr.width]="frame.width-appearance.borderWidth" [attr.height]="frame.height-appearance.borderWidth" [attr.rx]="frameBorderRadius(appearance.borderRadius,appearance.borderWidth)" fill="none" [attr.stroke]="appearance.borderColor" [attr.stroke-width]="appearance.borderWidth" pointer-events="none"/> }
+        </g>
       </svg>
     }
   }`
@@ -183,6 +188,7 @@ export class NeuralMap {
   readonly mapReady=output<MapController>();
   readonly mapEvent=output<MapEvent>();
   readonly featureSelect=output<MapRegion|undefined>();
+  readonly hover=output<MapItemContext|undefined>();
   readonly insetCameraChange=output<Readonly<{id:string;camera:MapCamera}>>();
   readonly cameraChange=output<MapCamera>();
   readonly colorLegendPageChange=output<Readonly<{context:MapColorLegendContext;page:number}>>();
@@ -199,9 +205,14 @@ export class NeuralMap {
   protected readonly surface=viewChild.required<ElementRef<HTMLElement>>('surface');
   protected readonly fallback=computed(()=>{if(this.mounted())return undefined;const result=planWebMap(this.data(),this.options());return result.status==='ok'?result.value:undefined;});
   private readonly sceneNamespace='nm-angular-'+(++sceneInstances);
+  protected readonly frameClipId=this.sceneNamespace+'-frame-clip';
   protected readonly colorLegendClipId=this.sceneNamespace+'-color-clip';
   protected readonly bubbleLegendClipId=this.sceneNamespace+'-bubble-clip';
   protected sceneViews(frame:MapFrame):readonly SceneView[]{return [{id:'main',frame,x:0,y:0,width:frame.width,height:frame.height,inset:undefined,clipId:this.sceneNamespace+'-main',patternNamespace:this.sceneNamespace+'-view-0'},...frame.insets.map((inset,i)=>({id:inset.id,frame:inset.frame,x:inset.bounds.left,y:inset.bounds.top,width:inset.bounds.right-inset.bounds.left,height:inset.bounds.bottom-inset.bounds.top,inset,clipId:this.sceneNamespace+'-'+i,patternNamespace:this.sceneNamespace+'-view-'+(i+1)}))];}
+  protected sceneAppearance(frame:MapFrame){return getFrameMapAppearance(frame,this.options());}
+  protected frameBorderRadius(radius:number,width:number){return Math.max(0,radius-width/2);}
+  protected sceneCredits(frame:MapFrame){return mapCreditItems(frame,this.sceneAppearance(frame));}
+  protected sceneRegionStyle(view:SceneView,feature:MapRegion,geometry:MapRegionGeometry,layer?:MapFrame['areaLayers'][number]){const selected=layer?this.options().selectedArea?.layerId===layer.id&&this.options().selectedArea?.featureId===feature.id:this.options().selectedId===feature.id,appearance=this.sceneAppearance(view.frame),style=resolveRegionStyle(feature,appearance,selected?'selected':'normal',geometry,layer?{stroke:geometry==='line'?feature.color:geometry==='point'?'none':layer.style.stroke,strokeWidth:geometry==='point'?0:layer.style.strokeWidth,dash:layer.style.dash}:undefined),fill=style.fill==='none'?'none':this.scenePatternFill(view,layer?'area':'region',feature.id,feature.name,feature.value,style.fill,layer?.id),stroke=geometry==='line'&&style.stroke!=='none'?this.scenePatternFill(view,layer?'area':'region',feature.id,feature.name,feature.value,style.stroke,layer?.id):style.stroke;return {...style,fill,stroke};}
   protected scenePatterns(view:SceneView){const result=getPatternDefinitions(getFrameMapPatterns(view.frame),view.patternNamespace);if(result.status==='invalid')throw Error(result.diagnostic.message);return result.value;}
   protected scenePatternFill(view:SceneView,kind:MapItemKind,id:string,name:string,value:number|null,color:string,layerId?:string){const result=getFramePatternFill(view.frame,{kind,id,name,value,layerId,viewId:view.id},view.patternNamespace,color);if(result.status==='invalid')throw Error(result.diagnostic.message);return result.value;}
   protected sceneColorLegends(frame:MapFrame){const result=getColorLegends(frame,this.options());return result.status==='ok'&&result.value.panels.length?{scene:result.value,viewport:colorLegendViewport(frame,this.options(),result.value)}:undefined;}
@@ -213,14 +224,14 @@ export class NeuralMap {
   protected symbolPath(point:PlannedPoint){return pointSymbolPath(point.symbol,point.radius,point.rotation);}
   protected sceneLabels(frame:MapFrame,viewId:string){const result=getMapLabels(frame,this.options(),viewId);return result.status==='ok'?result.value.labels:[];}
   protected fieldPoints(inset:MapInsetFrame|undefined){return inset?.field.map(p=>p.x+','+p.y).join(' ')??'';}
-  protected rasterCreditText(frame:MapFrame){return frame.rasterLayers.map(layer=>layer.source.attribution).join(' · ');}
-  protected rasterCreditLength(frame:MapFrame){return Math.min(frame.width-16,Array.from(this.rasterCreditText(frame)).length*5.6);}
+  protected rasterCreditText(frame:MapFrame){return this.sceneCredits(frame).map(item=>item.text).join(' · ');}
+  protected rasterCreditLength(frame:MapFrame){return Math.min(frame.width-16,Array.from(this.rasterCreditText(frame)).length*this.sceneAppearance(frame).credits.fontSize*.56);}
   protected sceneTransform(frame:MapFrame){const t=frame.viewTransform;return `matrix(${t.scale} 0 0 ${t.scale} ${t.offsetX} ${t.offsetY})`;}
   private readonly destroyRef=inject(DestroyRef);
   private browserReady=false;
   private controller:MapController|undefined;
   constructor(){afterNextRender(()=>{this.browserReady=true;this.apply();});effect(()=>{this.data();this.options();if(this.browserReady)this.apply();});this.destroyRef.onDestroy(()=>{this.controller?.destroy();this.controller=undefined;});}
-  private apply(){if(this.destroyRef.destroyed)return;const options:MapOptions={...this.options(),onEvent:event=>{this.mapEvent.emit(event);this.options().onEvent?.(event);},onAnnotationSelect:annotation=>{this.annotationSelect.emit(annotation);this.options().onAnnotationSelect?.(annotation);},onColorLegendPageChange:(context,page)=>{this.colorLegendPageChange.emit({context,page});this.options().onColorLegendPageChange?.(context,page);},onInsetCameraChange:(id,camera)=>{this.insetCameraChange.emit({id,camera});this.options().onInsetCameraChange?.(id,camera);},onRasterTileEvent:event=>{this.rasterTileEvent.emit(event);this.options().onRasterTileEvent?.(event);},onPointSelect:point=>{this.pointSelect.emit(point);this.options().onPointSelect?.(point);},onClusterSelect:point=>{this.clusterSelect.emit(point);return this.options().onClusterSelect?.(point);},onRouteSelect:route=>{this.routeSelect.emit(route);this.options().onRouteSelect?.(route);},onAreaSelect:hit=>{this.areaSelect.emit(hit);this.options().onAreaSelect?.(hit);},onTileSelect:tile=>{this.tileSelect.emit(tile);this.options().onTileSelect?.(tile);},onLayerVisibilityChange:hidden=>{this.layerVisibilityChange.emit(hidden);this.options().onLayerVisibilityChange?.(hidden);},onSelect:feature=>{this.featureSelect.emit(feature);this.options().onSelect?.(feature);},onMarkerSelect:id=>{this.markerSelect.emit(id);this.options().onMarkerSelect?.(id);},onCameraChange:camera=>{this.cameraChange.emit(camera);this.options().onCameraChange?.(camera);}};const result=this.controller?this.controller.update(this.data(),options):createMap(this.surface().nativeElement,this.data(),options);if(result.status==='invalid'){this.diagnostic.emit(result.diagnostic.message);return;}if(!this.controller){this.controller=result.value as MapController;this.mounted.set(true);this.mapReady.emit(this.controller);}}
+  private apply(){if(this.destroyRef.destroyed)return;const options:MapOptions={...this.options(),onHover:context=>{this.hover.emit(context);this.options().onHover?.(context);},onEvent:event=>{this.mapEvent.emit(event);this.options().onEvent?.(event);},onAnnotationSelect:annotation=>{this.annotationSelect.emit(annotation);this.options().onAnnotationSelect?.(annotation);},onColorLegendPageChange:(context,page)=>{this.colorLegendPageChange.emit({context,page});this.options().onColorLegendPageChange?.(context,page);},onInsetCameraChange:(id,camera)=>{this.insetCameraChange.emit({id,camera});this.options().onInsetCameraChange?.(id,camera);},onRasterTileEvent:event=>{this.rasterTileEvent.emit(event);this.options().onRasterTileEvent?.(event);},onPointSelect:point=>{this.pointSelect.emit(point);this.options().onPointSelect?.(point);},onClusterSelect:point=>{this.clusterSelect.emit(point);return this.options().onClusterSelect?.(point);},onRouteSelect:route=>{this.routeSelect.emit(route);this.options().onRouteSelect?.(route);},onAreaSelect:hit=>{this.areaSelect.emit(hit);this.options().onAreaSelect?.(hit);},onTileSelect:tile=>{this.tileSelect.emit(tile);this.options().onTileSelect?.(tile);},onLayerVisibilityChange:hidden=>{this.layerVisibilityChange.emit(hidden);this.options().onLayerVisibilityChange?.(hidden);},onSelect:feature=>{this.featureSelect.emit(feature);this.options().onSelect?.(feature);},onMarkerSelect:id=>{this.markerSelect.emit(id);this.options().onMarkerSelect?.(id);},onCameraChange:camera=>{this.cameraChange.emit(camera);this.options().onCameraChange?.(camera);}};const result=this.controller?this.controller.update(this.data(),options):createMap(this.surface().nativeElement,this.data(),options);if(result.status==='invalid'){this.diagnostic.emit(result.diagnostic.message);return;}if(!this.controller){this.controller=result.value as MapController;this.mounted.set(true);this.mapReady.emit(this.controller);}}
   exportSvg(){return this.controller?{status:'ok' as const,value:this.controller.exportSvg()}:renderMapSvg(this.data(),this.options());}
   exportAnnotationsJson(){return this.controller?this.controller.exportAnnotationsJson():JSON.stringify({schema:'neural-map-annotations-export/1',layers:this.options().annotationLayers??[]},null,2);}
   exportColorLegendSvg(){if(this.controller)return {status:'ok' as const,value:this.controller.exportColorLegendSvg()};const result=planWebMap(this.data(),this.options());return result.status==='invalid'?result:renderColorLegendsSvg(result.value,this.options());}
@@ -228,10 +239,11 @@ export class NeuralMap {
   setColorLegendPage(id:string,page:number){return this.controller?.setColorLegendPage(id,page);}
   resetView(viewId?:string){this.controller?.resetView(viewId);}
   setInsetView(id:string,center:Position,zoom?:number){return this.controller?.setInsetView(id,center,zoom);}
+  setCamera(camera:MapCamera){return this.controller?.setCamera(camera);}
   setInsetCamera(id:string,camera:MapCamera){return this.controller?.setInsetCamera(id,camera);}
   setView(center:Position,zoom?:number){return this.controller?.setView(center,zoom);}
   fitBounds(bounds:Bounds,options?:FitBoundsOptions){return this.controller?.fitBounds(bounds,options);}
   setLayerVisibility(id:string,visible:boolean){return this.controller?.setLayerVisibility(id,visible);}
   focus(id:string,viewId?:string){this.controller?.focus(id,viewId);}
 }
-export type {MapPatternKind,MapPatternDefinition,PatternPrimitive,PreparedMapPattern,MapPatternContext,MapPatternAssignment,MapPatternOptions,PreparedMapPatterns,PatternSvgDefinition,PatternCanvasSurface,PatternCanvasFactory,MapPatternOrigin,MapCanvasPatterns,BubbleScaleDescriptionOptions,BubbleScaleTick,BubbleScaleDescription,BubbleRadiusScale,MapBubbleLegendContext,MapBubbleLegendRule,MapBubbleLegendOptions,BubbleLegendText,BubbleLegendGlyph,MapBubbleLegendPanel,MapBubbleLegendScene,MapEvent,MapEventType,MapEventDetail,MapEventSubscription,MapEventDiagnostic,AnnotationStyle,MapAnnotation,PreparedAnnotation,PreparedAnnotationLayer,AnnotationLayerOptions,PlannedAnnotation,MapAnnotationScene,MapAnchor,ResolvedMapAnchor,MapColorLegendContext,MapColorLegendRule,MapColorLegendOptions,MapColorLegendPanel,MapColorLegendScene,ColorLegendText,ColorLegendRect,ColorLegendLine,ColorScaleDescription,ColorScaleDescriptionOptions,ColorScaleTick,ColorScaleClass,MapPointEditor,PointEditorOptions,PointEditProposal,PointSymbol,MapLabelOptions,MapLabelRule,MapLabel,MapItemContext,MapItemKind,MapTooltipOptions,TooltipContent,MapInsetFrame,MapInsetOptions,InsetViewport,GeographicBounds,MapController,MapDrilldown,MapLevel,DrilldownOptions,MapOptions,PreparedMap,MapRegion,MapCamera,MapFrame,PlannedPoint,PlannedRoute,AreaHit,TilePoint,Position,Bounds,FitBoundsOptions,RasterTileEvent} from '@neural-maps/web';
+export type {MapExportLayerSettings,MapThemeName,MapTheme,RegionStyle,MapRegionState,MapRegionStates,MapRegionAppearance,MapCreditOptions,MapAppearanceOptions,MapAppearanceInput,ResolvedMapAppearance,ResolvedRegionStyle,MapRegionGeometry,MapPatternKind,MapPatternDefinition,PatternPrimitive,PreparedMapPattern,MapPatternContext,MapPatternAssignment,MapPatternOptions,PreparedMapPatterns,PatternSvgDefinition,PatternCanvasSurface,PatternCanvasFactory,MapPatternOrigin,MapCanvasPatterns,BubbleScaleDescriptionOptions,BubbleScaleTick,BubbleScaleDescription,BubbleRadiusScale,MapBubbleLegendContext,MapBubbleLegendRule,MapBubbleLegendOptions,BubbleLegendText,BubbleLegendGlyph,MapBubbleLegendPanel,MapBubbleLegendScene,MapEvent,MapEventType,MapEventDetail,MapEventSubscription,MapEventDiagnostic,AnnotationStyle,MapAnnotation,PreparedAnnotation,PreparedAnnotationLayer,AnnotationLayerOptions,PlannedAnnotation,MapAnnotationScene,MapAnchor,ResolvedMapAnchor,MapColorLegendContext,MapColorLegendRule,MapColorLegendOptions,MapColorLegendPanel,MapColorLegendScene,ColorLegendText,ColorLegendRect,ColorLegendLine,ColorScaleDescription,ColorScaleDescriptionOptions,ColorScaleTick,ColorScaleClass,MapPointEditor,PointEditorOptions,PointEditProposal,PointSymbol,MapLabelOptions,MapLabelRule,MapLabel,MapItemContext,MapItemKind,MapTooltipOptions,TooltipContent,MapInsetFrame,MapInsetOptions,InsetViewport,GeographicBounds,MapController,MapDrilldown,MapLevel,DrilldownOptions,MapOptions,PreparedMap,MapRegion,MapCamera,MapFrame,PlannedPoint,PlannedRoute,AreaHit,TilePoint,Position,Bounds,FitBoundsOptions,RasterTileEvent} from '@neural-maps/web';
