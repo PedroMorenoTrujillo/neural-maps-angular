@@ -55,3 +55,5 @@ The private showcase remains separate. The historical monorepo is preserved only
 MIT, copyright 2026 Pedro Moreno Trujillo.
 
 The Angular-owned fallback renders prepared vector point/bubble symbols and bubble reference glyphs with the same evenodd holes as Web/Core. Per-entity stroke, stroke width, fill opacity and regular-point radius come from the accepted scene. Custom vectors use Canvas/SVG when live WebGL is requested; image resources are outside this milestone. Bubble radius remains value-based. Types are re-exported from the public Web package.
+
+The Angular fallback draws Core-planned route `startMarker`/`endMarker` geometry with independent fill/border/opacity, plus per-route dash/cap/join/miter appearance. Marker fill inherits route patterns unless explicitly set. Zero-width or globally transparent routes produce no fallback glyphs. Endpoint dimensions remain view pixels; inset placement and picking come from the same Core geometry. Existing `markerEnd`/`arrow` options remain available.

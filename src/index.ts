@@ -71,8 +71,15 @@ let sceneInstances=0;
         </g>
         @for (layer of scene.routeLayers; track layer.id) {
           @for (route of layer.routes; track route.id) {
-            <path [attr.d]="route.path" fill="none" [attr.stroke]="scenePatternFill(view,'route',route.id,route.name,route.value,route.color,layer.id)" [attr.stroke-width]="route.width" [attr.opacity]="route.opacity"><title>{{route.name}}</title></path>
-            @if (route.arrowPath) { <path [attr.d]="route.arrowPath" [attr.fill]="scenePatternFill(view,'route',route.id,route.name,route.value,route.color,layer.id)" [attr.opacity]="route.opacity"/> }
+            @if (route.width > 0 && route.opacity > 0) {
+              <path [attr.d]="route.path" fill="none" [attr.stroke]="scenePatternFill(view,'route',route.id,route.name,route.value,route.color,layer.id)" [attr.stroke-width]="route.width" [attr.opacity]="route.opacity" [attr.stroke-linecap]="route.lineCap" [attr.stroke-linejoin]="route.lineJoin" [attr.stroke-miterlimit]="route.miterLimit" [attr.stroke-dasharray]="route.dash.length ? route.dash.join(' ') : null" [attr.stroke-dashoffset]="route.dashOffset || null"><title>{{route.name}}</title></path>
+              @if (route.startMarker; as marker) {
+                @if (marker.bounds) { <path data-route-marker="start" [attr.d]="marker.path" [attr.fill]="marker.inheritFill ? scenePatternFill(view,'route',route.id,route.name,route.value,route.color,layer.id) : marker.fill" [attr.stroke]="marker.stroke" [attr.stroke-width]="marker.strokeWidth" [attr.opacity]="route.opacity * marker.opacity" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"/> }
+              }
+              @if (route.endMarker; as marker) {
+                @if (marker.bounds) { <path data-route-marker="end" [attr.d]="marker.path" [attr.fill]="marker.inheritFill ? scenePatternFill(view,'route',route.id,route.name,route.value,route.color,layer.id) : marker.fill" [attr.stroke]="marker.stroke" [attr.stroke-width]="marker.strokeWidth" [attr.opacity]="route.opacity * marker.opacity" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"/> }
+              }
+            }
           }
         }
         @for (layer of scene.pointLayers; track layer.id) {
