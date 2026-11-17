@@ -69,10 +69,24 @@ let sceneInstances=0;
             </g>
           }
         </g>
-        @for (layer of scene.routeLayers; track layer.id) {
-          @for (route of layer.routes; track route.id) {
-            @if (route.width > 0 && route.opacity > 0) {
-              <path [attr.d]="route.path" fill="none" [attr.stroke]="scenePatternFill(view,'route',route.id,route.name,route.value,route.color,layer.id)" [attr.stroke-width]="route.width" [attr.opacity]="route.opacity" [attr.stroke-linecap]="route.lineCap" [attr.stroke-linejoin]="route.lineJoin" [attr.stroke-miterlimit]="route.miterLimit" [attr.stroke-dasharray]="route.dash.length ? route.dash.join(' ') : null" [attr.stroke-dashoffset]="route.dashOffset || null"><title>{{route.name}}</title></path>
+        @for (layer of scene.routeLayers; track layer.id; let layerIndex = $index) {
+          @for (route of layer.routes; track route.id; let routeIndex = $index) {
+            @if (route.width > 0 && route.opacity > 0 && (!route.body || route.body.bounds || route.startMarker?.bounds || route.endMarker?.bounds)) {
+              @if (route.body; as body) {
+                @if (body.bounds) {
+                  @if (body.clip; as clip) { <defs><clipPath [attr.id]="view.patternNamespace+'-ribbon-'+layerIndex+'-'+routeIndex" clipPathUnits="userSpaceOnUse"><circle [attr.cx]="clip.center.x" [attr.cy]="clip.center.y" [attr.r]="clip.radius"/></clipPath></defs> }
+                  <g data-flow-body="ribbon" [attr.data-flow-growing]="body.growTowards" [attr.clip-path]="body.clip ? 'url(#'+view.patternNamespace+'-ribbon-'+layerIndex+'-'+routeIndex+')' : null"><title>{{route.name}}</title>
+                    @for (part of body.parts; track $index) {
+                      @if (part.bounds) {
+                        <g [attr.data-flow-body-part]="$index" [attr.data-flow-source-range]="part.sourceRange[0]+' '+part.sourceRange[1]" [attr.data-flow-start-cut]="part.startCut" [attr.data-flow-end-cut]="part.endCut">
+                          @if (body.fill !== 'none' && body.fillOpacity > 0) { <path data-flow-fill="" [attr.d]="part.fillPath" [attr.fill]="body.inheritFill ? scenePatternFill(view,'route',route.id,route.name,route.value,route.color,layer.id) : body.fill" fill-rule="evenodd" [attr.opacity]="route.opacity * body.fillOpacity"/> }
+                          @if (body.stroke !== 'none' && body.strokeWidth > 0 && part.strokePath) { <path data-flow-stroke="" [attr.d]="part.strokePath" fill="none" [attr.stroke]="body.stroke" [attr.stroke-width]="body.strokeWidth" [attr.opacity]="route.opacity" stroke-linecap="butt" stroke-linejoin="round" [attr.stroke-dasharray]="route.dash.length ? route.dash.join(' ') : null" [attr.stroke-dashoffset]="route.dashOffset || null"/> }
+                        </g>
+                      }
+                    }
+                  </g>
+                }
+              } @else { <path [attr.d]="route.path" fill="none" [attr.stroke]="scenePatternFill(view,'route',route.id,route.name,route.value,route.color,layer.id)" [attr.stroke-width]="route.width" [attr.opacity]="route.opacity" [attr.stroke-linecap]="route.lineCap" [attr.stroke-linejoin]="route.lineJoin" [attr.stroke-miterlimit]="route.miterLimit" [attr.stroke-dasharray]="route.dash.length ? route.dash.join(' ') : null" [attr.stroke-dashoffset]="route.dashOffset || null"><title>{{route.name}}</title></path> }
               @if (route.startMarker; as marker) {
                 @if (marker.bounds) { <path data-route-marker="start" [attr.d]="marker.path" [attr.fill]="marker.inheritFill ? scenePatternFill(view,'route',route.id,route.name,route.value,route.color,layer.id) : marker.fill" [attr.stroke]="marker.stroke" [attr.stroke-width]="marker.strokeWidth" [attr.opacity]="route.opacity * marker.opacity" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"/> }
               }
