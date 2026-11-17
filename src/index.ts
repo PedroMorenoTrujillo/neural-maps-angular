@@ -1,6 +1,6 @@
 import {afterNextRender,ChangeDetectionStrategy,Component,computed,DestroyRef,effect,ElementRef,inject,input,output,signal,viewChild} from '@angular/core';
 import {createMap,renderMapSvg,planWebMap,getMapLabels,pointSymbolPath,getColorLegends,colorLegendViewport,renderColorLegendsSvg,getMapAnnotations,getBubbleLegends,bubbleLegendViewport,renderBubbleLegendsSvg,getPatternDefinitions,getFrameMapPatterns,getFramePatternFill,getFrameMapAppearance,resolveRegionStyle,mapCreditItems} from '@neural-maps/web';
-import type {MapController,MapOptions,PreparedMap,MapRegion,MapCamera,MapFrame,PlannedPoint,PlannedRoute,AreaHit,TilePoint,Position,Bounds,FitBoundsOptions,RasterTileEvent,MapInsetFrame,MapColorLegendContext,MapColorLegendPanel,PlannedAnnotation,MapEvent,MapItemKind,MapItemContext,MapRegionGeometry} from '@neural-maps/web';
+import type {MapController,MapOptions,PreparedMap,MapRegion,MapCamera,MapFrame,PlannedPoint,PlannedRoute,AreaHit,TilePoint,Position,Bounds,FitBoundsOptions,RasterTileEvent,MapInsetFrame,MapColorLegendContext,MapColorLegendPanel,PlannedAnnotation,MapEvent,MapItemKind,MapItemContext,MapRegionGeometry,MapLabel} from '@neural-maps/web';
 interface SceneView {readonly id:string;readonly frame:MapFrame;readonly x:number;readonly y:number;readonly width:number;readonly height:number;readonly inset:MapInsetFrame|undefined;readonly clipId:string;readonly patternNamespace:string;}
 let sceneInstances=0;
 /** Angular owns fallback SVG nodes during SSR and hydration. One Web owner
@@ -88,8 +88,10 @@ let sceneInstances=0;
           <circle cx="0" cy="0" [attr.transform]="'translate('+marker.x+','+marker.y+')'" r="4" [attr.fill]="scenePatternFill(view,'marker',marker.id,marker.name,marker.value ?? null,'#007aff')"><title>{{marker.name}}</title></circle>
         }
         @for (label of sceneLabels(scene,view.id); track label.id) {
-          <text [attr.x]="label.x" [attr.y]="label.y" text-anchor="middle" dominant-baseline="middle" [attr.fill]="label.color" [attr.stroke]="label.haloColor" [attr.stroke-width]="label.haloWidth" [attr.font-family]="label.fontFamily" [attr.font-size]="label.fontSize" paint-order="stroke" pointer-events="none">
-            @for (line of label.lines; track $index) { <tspan [attr.x]="label.x" [attr.y]="label.y+($index-(label.lines.length-1)/2)*label.lineHeight">{{line}}</tspan> }
+          @if (label.connectorLine && label.connectorStyle) { <path [attr.data-map-label-connector]="label.id" [attr.d]="labelConnectorPath(label)" fill="none" [attr.stroke]="label.connectorStyle.stroke" [attr.stroke-width]="label.connectorStyle.strokeWidth" [attr.stroke-dasharray]="label.connectorStyle.dash.length ? label.connectorStyle.dash.join(' ') : null" pointer-events="none" aria-hidden="true"/> }
+          <text [attr.data-map-label]="label.id" [attr.x]="label.x" [attr.y]="label.y" text-anchor="middle" dominant-baseline="middle" [attr.fill]="label.color" [attr.stroke]="label.haloColor" [attr.stroke-width]="label.haloWidth" [attr.font-family]="label.fontFamily" [attr.font-size]="label.fontSize" [attr.font-weight]="label.fontWeight ?? null" [attr.font-style]="label.fontStyle ?? null" [attr.transform]="label.rotation ? 'rotate('+label.rotation+' '+label.x+' '+label.y+')' : null" paint-order="stroke" pointer-events="none">
+            @if (label.renderedLines) { @for (line of label.renderedLines; track $index) { @for (run of line.runs; track $index) { <tspan [attr.x]="run.x" [attr.y]="run.y" text-anchor="start" [attr.font-size]="run.fontSize" [attr.font-family]="run.fontFamily ?? null" [attr.font-weight]="run.fontWeight ?? null" [attr.font-style]="run.fontStyle ?? null" [attr.fill]="run.color ?? null">{{run.text}}</tspan> } } }
+            @else { @for (line of label.lines; track $index) { <tspan [attr.x]="label.x" [attr.y]="label.y+($index-(label.lines.length-1)/2)*label.lineHeight">{{line}}</tspan> } }
           </text>
         }
 
@@ -224,7 +226,8 @@ export class NeuralMap {
   protected annotationKey(annotation:PlannedAnnotation){return JSON.stringify([annotation.layerId,annotation.id]);}
   protected viewAnnotations(frame:MapFrame,viewId:string){const result=getMapAnnotations(frame,this.options());if(result.status==='invalid')return [];const items=result.value.items.filter(item=>item.viewId===viewId);return [...items.filter(item=>item.space==='map'),...items.filter(item=>item.space==='screen')];}
   protected symbolPath(point:PlannedPoint){return pointSymbolPath(point.symbol,point.radius,point.rotation);}
-  protected sceneLabels(frame:MapFrame,viewId:string){const result=getMapLabels(frame,this.options(),viewId);return result.status==='ok'?result.value.labels:[];}
+  protected sceneLabels(frame:MapFrame,viewId:string){const result=getMapLabels(frame,undefined,viewId);if(result.status==='invalid')throw Error(result.diagnostic.message);return result.value.labels;}
+  protected labelConnectorPath(label:MapLabel){return label.connectorLine?'M'+label.connectorLine.map(p=>p.x+','+p.y).join('L'):'';}
   protected fieldPoints(inset:MapInsetFrame|undefined){return inset?.field.map(p=>p.x+','+p.y).join(' ')??'';}
   protected rasterCreditText(frame:MapFrame){return this.sceneCredits(frame).map(item=>item.text).join(' · ');}
   protected rasterCreditLength(frame:MapFrame){return Math.min(frame.width-16,Array.from(this.rasterCreditText(frame)).length*this.sceneAppearance(frame).credits.fontSize*.56);}
