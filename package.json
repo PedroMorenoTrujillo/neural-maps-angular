@@ -24,7 +24,7 @@
   "scripts": {
     "setup": "node tooling/setup-local.mjs",
     "build": "ngc -p tsconfig.json",
-    "test": "npm run build",
+    "test": "npm run build && node --test --test-reporter=tap tests/*.test.mjs",
     "pack:local": "npm pack --ignore-scripts --pack-destination artifacts --cache artifacts/.npm-cache",
     "check": "npm test && npm run pack:local && node tooling/verify-package.mjs"
   }

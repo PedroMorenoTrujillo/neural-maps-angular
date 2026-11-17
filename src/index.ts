@@ -1,6 +1,7 @@
+import {deferredSsrPointCount} from './ssr-points.js';
 import {afterNextRender,ChangeDetectionStrategy,Component,computed,DestroyRef,effect,ElementRef,inject,input,output,signal,viewChild} from '@angular/core';
 import {createMap,renderMapSvg,planWebMap,getMapLabels,pointSymbolPath,getColorLegends,colorLegendViewport,renderColorLegendsSvg,getMapAnnotations,getBubbleLegends,bubbleLegendViewport,renderBubbleLegendsSvg,getPatternDefinitions,getFrameMapPatterns,getFramePatternFill,getFrameMapAppearance,resolveRegionStyle,mapCreditItems,isPointImageResources,getPointImageDefinitions,getPointImageGlyph} from '@neural-maps/web';
-import type {MapController,MapOptions,PreparedMap,MapRegion,MapCamera,MapFrame,PlannedPoint,PlannedRoute,AreaHit,TilePoint,Position,Bounds,FitBoundsOptions,RasterTileEvent,MapInsetFrame,MapColorLegendContext,MapColorLegendPanel,PlannedAnnotation,MapEvent,MapItemKind,MapItemContext,MapRegionGeometry,MapLabel,PointImageGlyphInput} from '@neural-maps/web';
+import type {MapController,MapOptions,PreparedMap,MapRegion,MapCamera,MapFrame,PlannedPoint,PlannedRoute,AreaHit,TilePoint,Position,Bounds,FitBoundsOptions,RasterTileEvent,MapInsetFrame,MapColorLegendContext,MapColorLegendPanel,PlannedAnnotation,MapEvent,MapItemKind,MapItemContext,MapRegionGeometry,MapLabel,PointImageGlyphInput,MapStackEntry} from '@neural-maps/web';
 interface SceneView {readonly id:string;readonly frame:MapFrame;readonly x:number;readonly y:number;readonly width:number;readonly height:number;readonly inset:MapInsetFrame|undefined;readonly clipId:string;readonly patternNamespace:string;}
 let sceneInstances=0;
 /** Angular owns fallback SVG nodes during SSR and hydration. One Web owner
@@ -12,14 +13,15 @@ let sceneInstances=0;
   @if (!mounted()) {
     @if (fallback(); as frame) {
       @let appearance = sceneAppearance(frame);
-      <svg [attr.font-family]="appearance.fontFamily" xmlns="http://www.w3.org/2000/svg" [attr.viewBox]="'0 0 '+frame.width+' '+frame.height" role="img" [attr.aria-label]="options().title ?? 'Mapa'">
-        <title>{{options().title ?? 'Neural Maps'}}</title><desc>{{frame.source.attribution}}</desc>
+      @let deferredPointCount = sceneDeferredPointCount(frame);
+      <svg data-map-ssr="" [attr.font-family]="appearance.fontFamily" xmlns="http://www.w3.org/2000/svg" [attr.viewBox]="'0 0 '+frame.width+' '+frame.height" role="img" [attr.aria-label]="options().title ?? 'Mapa'">
+        <title>{{options().title ?? 'Neural Maps'}}</title><desc>{{frame.source.attribution}}{{deferredPointCount ? '. '+pointDeferralMessage(deferredPointCount) : ''}}</desc>
         <defs>@for (image of sceneImageDefinitions(frame); track image.id) { <image [attr.id]="image.id" [attr.href]="image.href" width="1" height="1" preserveAspectRatio="none"/> }<clipPath [attr.id]="frameClipId"><rect [attr.width]="frame.width" [attr.height]="frame.height" [attr.rx]="appearance.borderRadius"/></clipPath></defs>
         <g [attr.clip-path]="'url(#'+frameClipId+')'">
         <rect data-map-background="" width="100%" height="100%" [attr.fill]="appearance.background"/>
         @for (view of sceneViews(frame); track view.id) {
           @let scene = view.frame;
-          <svg [attr.x]="view.x" [attr.y]="view.y" [attr.width]="view.width" [attr.height]="view.height" [style.width.px]="view.width" [style.height.px]="view.height" [attr.viewBox]="'0 0 '+scene.width+' '+scene.height" overflow="hidden" role="group" [attr.aria-label]="view.inset?.name ?? 'Mapa principal'">
+          <svg [attr.data-map-ssr-view]="view.id" [attr.x]="view.x" [attr.y]="view.y" [attr.width]="view.width" [attr.height]="view.height" [style.width.px]="view.width" [style.height.px]="view.height" [attr.viewBox]="'0 0 '+scene.width+' '+scene.height" overflow="hidden" role="group" [attr.aria-label]="view.inset?.name ?? 'Mapa principal'">
             <defs><clipPath [attr.id]="view.clipId" clipPathUnits="userSpaceOnUse" clip-rule="evenodd">
               @if (view.inset?.shape === 'ellipse') { <ellipse [attr.cx]="scene.width/2" [attr.cy]="scene.height/2" [attr.rx]="scene.width/2" [attr.ry]="scene.height/2"/> }
               @else if (view.inset?.shape === 'polygon') { <polygon [attr.points]="fieldPoints(view.inset)"/> }
@@ -39,39 +41,56 @@ let sceneInstances=0;
             </defs>
             <g [attr.clip-path]="'url(#'+view.clipId+')'">
               <rect [attr.width]="scene.width" [attr.height]="scene.height" [attr.fill]="view.inset?.background ?? appearance.background"/>
-        @for (layer of scene.rasterLayers; track layer.id) {
-          <g [attr.opacity]="layer.opacity">
-            @for (tile of layer.tiles; track tile.key) { <image [attr.href]="tile.url" crossorigin="anonymous" [attr.x]="tile.x" [attr.y]="tile.y" [attr.width]="tile.size" [attr.height]="tile.size" preserveAspectRatio="none"/> }
-          </g>
-        }
-        <g [attr.transform]="sceneTransform(scene)">
-        @for (feature of scene.baseFeatures; track feature.id) {
-          @if (feature.path) { @let style = sceneRegionStyle(view,feature,'area'); <path class="nm-region nm-region-area" data-region-geometry="area" [attr.data-region-state]="style.state" [attr.d]="feature.path" [attr.data-region-fill]="feature.boundaryPath !== undefined ? '' : null" [attr.fill]="style.fill" fill-rule="evenodd" [attr.stroke]="feature.boundaryPath !== undefined ? 'none' : style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
-          @if (feature.boundaryPath) { @let style = sceneRegionStyle(view,feature,'area'); <path class="nm-region nm-region-area" data-region-geometry="area" data-region-boundary="" [attr.data-region-state]="style.state" [attr.d]="feature.boundaryPath" fill="none" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke" pointer-events="none" aria-hidden="true"/> }
-          @if (feature.linePath) { @let style = sceneRegionStyle(view,feature,'line'); <path class="nm-region nm-region-line" data-region-geometry="line" [attr.data-region-state]="style.state" [attr.d]="feature.linePath" fill="none" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
-          @for (point of feature.points; track $index) { @let style = sceneRegionStyle(view,feature,'point'); <circle class="nm-region nm-region-point" data-region-geometry="point" [attr.data-region-state]="style.state" [attr.cx]="point.x" [attr.cy]="point.y" r="3" [attr.fill]="style.fill" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null"><title>{{feature.name}}</title></circle> }
-        }
-          @for (layer of scene.areaLayers; track layer.id) {
-            <g [attr.opacity]="layer.style.opacity">
+        @for (entry of scene.stack; track entry.order) {
+          <g [attr.data-map-slot-kind]="entry.target.kind" [attr.data-map-slot-layer]="slotLayerId(entry)">
+          @switch (entry.target.kind) {
+            @case ('raster') {
+              @if (scene.rasterLayers[entry.index]; as layer) {
+              <g [attr.opacity]="layer.opacity">
+              @for (tile of layer.tiles; track tile.key) { <image [attr.href]="tile.url" crossorigin="anonymous" [attr.x]="tile.x" [attr.y]="tile.y" [attr.width]="tile.size" [attr.height]="tile.size" preserveAspectRatio="none"/> }
+              </g>
+              }
+            }
+            @case ('source') {
+              <g [attr.transform]="sceneTransform(scene)">
+              @for (feature of scene.baseFeatures; track feature.id) {
+              @if (feature.path) { @let style = sceneRegionStyle(view,feature,'area'); <path [attr.data-feature]="feature.id" class="nm-region nm-region-area" data-region-geometry="area" [attr.data-region-state]="style.state" [attr.d]="feature.path" [attr.data-region-fill]="feature.boundaryPath !== undefined ? '' : null" [attr.fill]="style.fill" fill-rule="evenodd" [attr.stroke]="feature.boundaryPath !== undefined ? 'none' : style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
+              @if (feature.boundaryPath) { @let style = sceneRegionStyle(view,feature,'area'); <path [attr.data-feature]="feature.id" class="nm-region nm-region-area" data-region-geometry="area" data-region-boundary="" [attr.data-region-state]="style.state" [attr.d]="feature.boundaryPath" fill="none" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke" pointer-events="none" aria-hidden="true"/> }
+              @if (feature.linePath) { @let style = sceneRegionStyle(view,feature,'line'); <path [attr.data-feature]="feature.id" class="nm-region nm-region-line" data-region-geometry="line" [attr.data-region-state]="style.state" [attr.d]="feature.linePath" fill="none" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
+              @for (point of feature.points; track $index) { @let style = sceneRegionStyle(view,feature,'point'); <circle [attr.data-feature]="feature.id" class="nm-region nm-region-point" data-region-geometry="point" [attr.data-region-state]="style.state" [attr.cx]="point.x" [attr.cy]="point.y" r="3" [attr.fill]="style.fill" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null"><title>{{feature.name}}</title></circle> }
+              }
+              </g>
+            }
+            @case ('area') {
+              <g [attr.transform]="sceneTransform(scene)">
+              @if (scene.areaLayers[entry.index]; as layer) {
+              <g [attr.opacity]="layer.style.opacity">
               @for (feature of layer.features; track feature.id) {
-                @if (feature.path) { @let style = sceneRegionStyle(view,feature,'area',layer); <path class="nm-region nm-region-area" data-region-geometry="area" [attr.data-region-state]="style.state" [attr.d]="feature.path" [attr.data-region-fill]="feature.boundaryPath !== undefined ? '' : null" [attr.fill]="style.fill" fill-rule="evenodd" [attr.stroke]="feature.boundaryPath !== undefined ? 'none' : style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
-                @if (feature.boundaryPath) { @let style = sceneRegionStyle(view,feature,'area',layer); <path class="nm-region nm-region-area" data-region-geometry="area" data-region-boundary="" [attr.data-region-state]="style.state" [attr.d]="feature.boundaryPath" fill="none" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke" pointer-events="none" aria-hidden="true"/> }
-                @if (feature.linePath) { @let style = sceneRegionStyle(view,feature,'line',layer); <path class="nm-region nm-region-line" data-region-geometry="line" [attr.data-region-state]="style.state" [attr.d]="feature.linePath" fill="none" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
-                @for (point of feature.points; track $index) { @let style = sceneRegionStyle(view,feature,'point',layer); <circle class="nm-region nm-region-point" data-region-geometry="point" [attr.data-region-state]="style.state" [attr.cx]="point.x" [attr.cy]="point.y" r="3" [attr.fill]="style.fill" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null"><title>{{feature.name}}</title></circle> }
+                @if (feature.path) { @let style = sceneRegionStyle(view,feature,'area',layer); <path [attr.data-area]="feature.id" [attr.data-area-layer]="layer.id" class="nm-region nm-region-area" data-region-geometry="area" [attr.data-region-state]="style.state" [attr.d]="feature.path" [attr.data-region-fill]="feature.boundaryPath !== undefined ? '' : null" [attr.fill]="style.fill" fill-rule="evenodd" [attr.stroke]="feature.boundaryPath !== undefined ? 'none' : style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
+                @if (feature.boundaryPath) { @let style = sceneRegionStyle(view,feature,'area',layer); <path [attr.data-area]="feature.id" [attr.data-area-layer]="layer.id" class="nm-region nm-region-area" data-region-geometry="area" data-region-boundary="" [attr.data-region-state]="style.state" [attr.d]="feature.boundaryPath" fill="none" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke" pointer-events="none" aria-hidden="true"/> }
+                @if (feature.linePath) { @let style = sceneRegionStyle(view,feature,'line',layer); <path [attr.data-area]="feature.id" [attr.data-area-layer]="layer.id" class="nm-region nm-region-line" data-region-geometry="line" [attr.data-region-state]="style.state" [attr.d]="feature.linePath" fill="none" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
+                @for (point of feature.points; track $index) { @let style = sceneRegionStyle(view,feature,'point',layer); <circle [attr.data-area]="feature.id" [attr.data-area-layer]="layer.id" class="nm-region nm-region-point" data-region-geometry="point" [attr.data-region-state]="style.state" [attr.cx]="point.x" [attr.cy]="point.y" r="3" [attr.fill]="style.fill" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null"><title>{{feature.name}}</title></circle> }
               }
-            </g>
-          }
-          @for (layer of scene.tileLayers; track layer.id) {
-            <g [attr.stroke]="layer.style.stroke" [attr.stroke-width]="layer.style.strokeWidth" [attr.opacity]="layer.style.opacity">
+              </g>
+              }
+              </g>
+            }
+            @case ('tile') {
+              <g [attr.transform]="sceneTransform(scene)">
+              @if (scene.tileLayers[entry.index]; as layer) {
+              <g [attr.stroke]="layer.style.stroke" [attr.stroke-width]="layer.style.strokeWidth" [attr.opacity]="layer.style.opacity">
               @for (point of layer.points; track point.id) {
-                <path [attr.d]="point.path" [attr.fill]="scenePatternFill(view,'tile',point.id,point.name,point.value,point.color,layer.id)" vector-effect="non-scaling-stroke"><title>{{point.name}}</title></path>
+                <path [attr.data-tile]="point.id" [attr.data-tile-layer]="layer.id" [attr.d]="point.path" [attr.fill]="scenePatternFill(view,'tile',point.id,point.name,point.value,point.color,layer.id)" vector-effect="non-scaling-stroke"><title>{{point.name}}</title></path>
               }
-            </g>
-          }
-        </g>
-        @for (layer of scene.routeLayers; track layer.id; let layerIndex = $index) {
-          @for (route of layer.routes; track route.id; let routeIndex = $index) {
-            @if (route.width > 0 && route.opacity > 0 && (!route.body || route.body.bounds || route.startMarker?.bounds || route.endMarker?.bounds)) {
+              </g>
+              }
+              </g>
+            }
+            @case ('route') {
+              @if (scene.routeLayers[entry.index]; as layer) { @let layerIndex = entry.index;
+              @for (route of layer.routes; track route.id; let routeIndex = $index) {
+              <g [attr.data-route]="route.id" [attr.data-route-layer]="layer.id">
+              @if (route.width > 0 && route.opacity > 0 && (!route.body || route.body.bounds || route.startMarker?.bounds || route.endMarker?.bounds)) {
               @if (route.body; as body) {
                 @if (body.bounds) {
                   @if (body.clip; as clip) { <defs><clipPath [attr.id]="view.patternNamespace+'-ribbon-'+layerIndex+'-'+routeIndex" clipPathUnits="userSpaceOnUse"><circle [attr.cx]="clip.center.x" [attr.cy]="clip.center.y" [attr.r]="clip.radius"/></clipPath></defs> }
@@ -94,11 +113,30 @@ let sceneInstances=0;
                 @if (marker.bounds) { <path data-route-marker="end" [attr.d]="marker.path" [attr.fill]="marker.inheritFill ? scenePatternFill(view,'route',route.id,route.name,route.value,route.color,layer.id) : marker.fill" [attr.stroke]="marker.stroke" [attr.stroke-width]="marker.strokeWidth" [attr.opacity]="route.opacity * marker.opacity" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"/> }
               }
             }
+          </g>
           }
         }
-        @for (layer of scene.pointLayers; track layer.id) {
-          @for (point of layer.points; track point.id) {
-            @if (point.radius) {
+            }
+            @case ('labels') {
+              @for (label of sceneLabels(scene,view.id); track label.id) {
+              @if (label.connectorLine && label.connectorStyle) { <path [attr.data-map-label-connector]="label.id" [attr.d]="labelConnectorPath(label)" fill="none" [attr.stroke]="label.connectorStyle.stroke" [attr.stroke-width]="label.connectorStyle.strokeWidth" [attr.stroke-dasharray]="label.connectorStyle.dash.length ? label.connectorStyle.dash.join(' ') : null" pointer-events="none" aria-hidden="true"/> }
+              <text [attr.data-map-label]="label.id" [attr.x]="label.x" [attr.y]="label.y" text-anchor="middle" dominant-baseline="middle" [attr.fill]="label.color" [attr.stroke]="label.haloColor" [attr.stroke-width]="label.haloWidth" [attr.font-family]="label.fontFamily" [attr.font-size]="label.fontSize" [attr.font-weight]="label.fontWeight ?? null" [attr.font-style]="label.fontStyle ?? null" [attr.transform]="label.rotation ? 'rotate('+label.rotation+' '+label.x+' '+label.y+')' : null" paint-order="stroke" pointer-events="none">
+              @if (label.renderedLines) { @for (line of label.renderedLines; track $index) { @for (run of line.runs; track $index) { <tspan [attr.x]="run.x" [attr.y]="run.y" text-anchor="start" [attr.font-size]="run.fontSize" [attr.font-family]="run.fontFamily ?? null" [attr.font-weight]="run.fontWeight ?? null" [attr.font-style]="run.fontStyle ?? null" [attr.fill]="run.color ?? null">{{run.text}}</tspan> } } }
+              @else { @for (line of label.lines; track $index) { <tspan [attr.x]="label.x" [attr.y]="label.y+($index-(label.lines.length-1)/2)*label.lineHeight">{{line}}</tspan> } }
+              </text>
+              }
+            }
+            @case ('markers') {
+              @for (marker of scene.markers; track marker.id) {
+              <circle [attr.data-marker]="marker.id" cx="0" cy="0" [attr.transform]="'translate('+marker.x+','+marker.y+')'" r="4" [attr.fill]="scenePatternFill(view,'marker',marker.id,marker.name,marker.value ?? null,'#007aff')"><title>{{marker.name}}</title></circle>
+              }
+            }
+            @case ('point') {
+              @if (!deferredPointCount) {
+              @if (scene.pointLayers[entry.index]; as layer) {
+              @for (point of layer.points; track point.id) {
+              <g [attr.data-point]="point.id" [attr.data-layer]="layer.id">
+              @if (point.radius) {
               @if (pointImageGlyph(point); as image) { <g [attr.transform]="'translate('+point.x+','+point.y+') rotate('+image.rotation+')'" [attr.data-point-image-state]="image.status"><title>{{image.title}}</title>
                 @if (image.status === 'ready') { <use [attr.href]="'#'+image.definitionId" [attr.transform]="'translate('+image.left+' '+image.top+') scale('+image.width+' '+image.height+')'" [attr.opacity]="image.opacity"/> @if (image.strokeWidth) { <rect [attr.x]="image.left" [attr.y]="image.top" [attr.width]="image.width" [attr.height]="image.height" fill="none" [attr.stroke]="image.stroke" [attr.stroke-width]="image.strokeWidth" stroke-linejoin="round"/> } }
                 @else { <rect [attr.x]="image.left" [attr.y]="image.top" [attr.width]="image.width" [attr.height]="image.height" fill="none" [attr.stroke]="image.placeholderStroke" [attr.stroke-width]="image.strokeWidth > 1 ? image.strokeWidth : 1" stroke-dasharray="4 3" [attr.opacity]="image.opacity"/> }
@@ -107,19 +145,14 @@ let sceneInstances=0;
               @else { <path fill-rule="evenodd" stroke-linejoin="round" [attr.d]="symbolPath(point)" [attr.transform]="'translate('+point.x+','+point.y+')'" [attr.fill]="scenePatternFill(view,point.count > 1 ? 'cluster' : layer.type,point.id,point.name,point.value,point.color,layer.id)" [attr.fill-opacity]="point.opacity" [attr.stroke]="point.stroke" [attr.stroke-width]="point.strokeWidth"><title>{{point.name}}</title></path> }
             }
             @if (point.count > 1) { <text [attr.x]="point.x" [attr.y]="point.y" text-anchor="middle" dominant-baseline="middle" [attr.fill]="appearance.contrastText" [attr.font-family]="appearance.fontFamily" font-size="11">{{point.count}}</text> }
+            </g>
           }
         }
-        @for (marker of scene.markers; track marker.id) {
-          <circle cx="0" cy="0" [attr.transform]="'translate('+marker.x+','+marker.y+')'" r="4" [attr.fill]="scenePatternFill(view,'marker',marker.id,marker.name,marker.value ?? null,'#007aff')"><title>{{marker.name}}</title></circle>
+}
+            }
+          }
+          </g>
         }
-        @for (label of sceneLabels(scene,view.id); track label.id) {
-          @if (label.connectorLine && label.connectorStyle) { <path [attr.data-map-label-connector]="label.id" [attr.d]="labelConnectorPath(label)" fill="none" [attr.stroke]="label.connectorStyle.stroke" [attr.stroke-width]="label.connectorStyle.strokeWidth" [attr.stroke-dasharray]="label.connectorStyle.dash.length ? label.connectorStyle.dash.join(' ') : null" pointer-events="none" aria-hidden="true"/> }
-          <text [attr.data-map-label]="label.id" [attr.x]="label.x" [attr.y]="label.y" text-anchor="middle" dominant-baseline="middle" [attr.fill]="label.color" [attr.stroke]="label.haloColor" [attr.stroke-width]="label.haloWidth" [attr.font-family]="label.fontFamily" [attr.font-size]="label.fontSize" [attr.font-weight]="label.fontWeight ?? null" [attr.font-style]="label.fontStyle ?? null" [attr.transform]="label.rotation ? 'rotate('+label.rotation+' '+label.x+' '+label.y+')' : null" paint-order="stroke" pointer-events="none">
-            @if (label.renderedLines) { @for (line of label.renderedLines; track $index) { @for (run of line.runs; track $index) { <tspan [attr.x]="run.x" [attr.y]="run.y" text-anchor="start" [attr.font-size]="run.fontSize" [attr.font-family]="run.fontFamily ?? null" [attr.font-weight]="run.fontWeight ?? null" [attr.font-style]="run.fontStyle ?? null" [attr.fill]="run.color ?? null">{{run.text}}</tspan> } } }
-            @else { @for (line of label.lines; track $index) { <tspan [attr.x]="label.x" [attr.y]="label.y+($index-(label.lines.length-1)/2)*label.lineHeight">{{line}}</tspan> } }
-          </text>
-        }
-
         @for (annotation of viewAnnotations(frame,view.id); track annotationKey(annotation)) {
           <g [attr.data-annotation]="annotation.id" [attr.data-annotation-layer]="annotation.layerId" [attr.data-annotation-view]="annotation.viewId" [attr.opacity]="annotation.source.style.opacity" [attr.aria-label]="annotation.name" role="img" pointer-events="none">
             <title>{{annotation.name}}</title>
@@ -212,6 +245,7 @@ let sceneInstances=0;
         @if (appearance.borderWidth) { <rect data-map-border="" [attr.x]="appearance.borderWidth/2" [attr.y]="appearance.borderWidth/2" [attr.width]="frame.width-appearance.borderWidth" [attr.height]="frame.height-appearance.borderWidth" [attr.rx]="frameBorderRadius(appearance.borderRadius,appearance.borderWidth)" fill="none" [attr.stroke]="appearance.borderColor" [attr.stroke-width]="appearance.borderWidth" pointer-events="none"/> }
         </g>
       </svg>
+      @if (deferredPointCount) { <p [attr.role]="options().pointRenderer === 'svg' ? 'alert' : 'status'" [attr.data-map-ssr-deferred-points]="deferredPointCount">{{pointDeferralMessage(deferredPointCount)}}</p> }
     }
   }`
 })
@@ -237,8 +271,11 @@ export class NeuralMap {
   readonly diagnostic=output<string>();
   readonly mounted=signal(false);
   protected readonly surface=viewChild.required<ElementRef<HTMLElement>>('surface');
-  protected readonly fallback=computed(()=>{if(this.mounted())return undefined;const result=planWebMap(this.data(),this.options());return result.status==='ok'?result.value:undefined;});
+  protected readonly fallback=computed(()=>{if(this.mounted())return undefined;const options=this.options(),result=planWebMap(this.data(),options.pointRenderer==='svg'?{...options,pointRenderer:'auto'}:options);return result.status==='ok'?result.value:undefined;});
   private readonly imageRevision=signal(0);
+  protected pointDeferralMessage(count:number){return this.options().pointRenderer==='svg'?count+' puntos superan el límite SVG de 20000. Selecciona auto, Canvas o WebGL para dibujarlos. La geografía y los datos originales se conservan.':count+' puntos diferidos hasta montar el renderer web. La geografía y los datos originales se conservan.';}
+  protected slotLayerId(entry:MapStackEntry){return 'layerId'in entry.target?entry.target.layerId:null;}
+  protected sceneDeferredPointCount(frame:MapFrame){return deferredSsrPointCount(frame);}
   protected sceneImageDefinitions(frame:MapFrame){this.imageRevision();return getPointImageDefinitions(frame,this.options().pointImages,this.sceneNamespace,this.options());}
   protected pointImageGlyph(point:PointImageGlyphInput){this.imageRevision();return getPointImageGlyph(point,this.options().pointImages,this.sceneNamespace);}
   private readonly sceneNamespace='nm-angular-'+(++sceneInstances);
