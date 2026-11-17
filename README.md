@@ -53,3 +53,5 @@ Place `neural-maps-core`, `neural-maps-web` and this repository next to each oth
 The private showcase remains separate. The historical monorepo is preserved only as a backup.
 
 MIT, copyright 2026 Pedro Moreno Trujillo.
+
+The Angular-owned fallback renders prepared vector point/bubble symbols and bubble reference glyphs with the same evenodd holes as Web/Core. Per-entity stroke, stroke width, fill opacity and regular-point radius come from the accepted scene. Custom vectors use Canvas/SVG when live WebGL is requested; image resources are outside this milestone. Bubble radius remains value-based. Types are re-exported from the public Web package.

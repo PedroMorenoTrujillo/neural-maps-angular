@@ -79,7 +79,7 @@ let sceneInstances=0;
           @for (point of layer.points; track point.id) {
             @if (point.radius) {
               @if (point.symbol === 'circle') { <circle cx="0" cy="0" [attr.transform]="'translate('+point.x+','+point.y+')'" [attr.r]="point.radius" [attr.fill]="scenePatternFill(view,point.count > 1 ? 'cluster' : layer.type,point.id,point.name,point.value,point.color,layer.id)" [attr.fill-opacity]="point.opacity" [attr.stroke]="point.stroke" [attr.stroke-width]="point.strokeWidth"><title>{{point.name}}</title></circle> }
-              @else { <path stroke-linejoin="round" [attr.d]="symbolPath(point)" [attr.transform]="'translate('+point.x+','+point.y+')'" [attr.fill]="scenePatternFill(view,point.count > 1 ? 'cluster' : layer.type,point.id,point.name,point.value,point.color,layer.id)" [attr.fill-opacity]="point.opacity" [attr.stroke]="point.stroke" [attr.stroke-width]="point.strokeWidth"><title>{{point.name}}</title></path> }
+              @else { <path fill-rule="evenodd" stroke-linejoin="round" [attr.d]="symbolPath(point)" [attr.transform]="'translate('+point.x+','+point.y+')'" [attr.fill]="scenePatternFill(view,point.count > 1 ? 'cluster' : layer.type,point.id,point.name,point.value,point.color,layer.id)" [attr.fill-opacity]="point.opacity" [attr.stroke]="point.stroke" [attr.stroke-width]="point.strokeWidth"><title>{{point.name}}</title></path> }
             }
             @if (point.count > 1) { <text [attr.x]="point.x" [attr.y]="point.y" text-anchor="middle" dominant-baseline="middle" [attr.fill]="appearance.contrastText" [attr.font-family]="appearance.fontFamily" font-size="11">{{point.count}}</text> }
           }
@@ -162,7 +162,7 @@ let sceneInstances=0;
                   <title>{{panel.title}}</title><desc>Escala por {{panel.description.sizeBy === 'area' ? 'área' : 'radio'}}. Valores originales; radios en píxeles.{{panel.clustered ? ' Los grupos usan otra escala.' : ''}}</desc>
                   <rect x="0" y="0" [attr.width]="panel.width" [attr.height]="panel.height" [attr.fill]="legend.scene.background" [attr.stroke]="legend.scene.borderColor"/>
                   @for (glyph of panel.glyphs; track $index) {
-                    <path stroke-linejoin="round" [attr.data-bubble-value]="glyph.value" [attr.d]="glyph.path" [attr.transform]="'translate('+glyph.x+','+glyph.y+')'" [attr.fill]="glyph.color" [attr.fill-opacity]="glyph.opacity" [attr.stroke]="glyph.stroke" [attr.stroke-width]="glyph.strokeWidth"><title>{{glyph.label}}</title></path>
+                    <path fill-rule="evenodd" stroke-linejoin="round" [attr.data-bubble-value]="glyph.value" [attr.d]="glyph.path" [attr.transform]="'translate('+glyph.x+','+glyph.y+')'" [attr.fill]="glyph.color" [attr.fill-opacity]="glyph.opacity" [attr.stroke]="glyph.stroke" [attr.stroke-width]="glyph.strokeWidth"><title>{{glyph.label}}</title></path>
                   }
                   @for (text of panel.texts; track $index) {
                     <text [attr.x]="text.x" [attr.y]="text.y" [attr.text-anchor]="text.anchor" [attr.font-family]="legend.scene.fontFamily" [attr.font-size]="legend.scene.fontSize" [attr.font-weight]="text.bold ? 600 : 400" [attr.fill]="legend.scene.textColor">{{text.text}}</text>
