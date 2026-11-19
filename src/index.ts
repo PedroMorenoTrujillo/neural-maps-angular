@@ -1,6 +1,7 @@
 import {deferredSsrPointCount} from './ssr-points.js';
 import {afterNextRender,ChangeDetectionStrategy,Component,computed,DestroyRef,effect,ElementRef,inject,input,output,signal,viewChild} from '@angular/core';
-import {createMap,renderMapSvg,planWebMap,getMapLabels,pointSymbolPath,getColorLegends,colorLegendViewport,renderColorLegendsSvg,getMapAnnotations,getBubbleLegends,bubbleLegendViewport,renderBubbleLegendsSvg,getPatternDefinitions,getFrameMapPatterns,getFramePatternFill,getFrameMapAppearance,resolveRegionStyle,mapCreditItems,isPointImageResources,getPointImageDefinitions,getPointImageGlyph} from '@neural-maps/web';
+import {createMap} from '@neural-maps/web/map';
+import {renderMapSvg,planWebMap,getMapLabels,pointSymbolPath,getColorLegends,colorLegendViewport,renderColorLegendsSvg,getMapAnnotations,getBubbleLegends,bubbleLegendViewport,renderBubbleLegendsSvg,getPatternDefinitions,getFrameMapPatterns,getFramePatternFill,getFrameMapAppearance,resolveRegionStyle,mapCreditItems,isPointImageResources,getPointImageDefinitions,getPointImageGlyph} from '@neural-maps/web/ssr';
 import type {MapController,MapOptions,PreparedMap,MapRegion,MapCamera,MapFrame,PlannedPoint,PlannedRoute,AreaHit,TilePoint,Position,Bounds,FitBoundsOptions,RasterTileEvent,MapInsetFrame,MapColorLegendContext,MapColorLegendPanel,MapColorClassVisibilityEvent,PlannedAnnotation,MapEvent,MapItemKind,MapItemContext,MapRegionGeometry,MapLabel,PointImageGlyphInput,MapStackEntry} from '@neural-maps/web';
 interface SceneView {readonly id:string;readonly frame:MapFrame;readonly x:number;readonly y:number;readonly width:number;readonly height:number;readonly inset:MapInsetFrame|undefined;readonly clipId:string;readonly patternNamespace:string;}
 let sceneInstances=0;
