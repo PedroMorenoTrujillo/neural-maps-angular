@@ -1,6 +1,6 @@
 import {Component} from '@angular/core';
 import {NeuralMap} from '@neural-maps/angular';
-import type {HiddenColorClasses,MapColorClassVisibilityEvent,MapOptions,PreparedMap,PointLayerOptions,TooltipContent,TooltipTextRun} from '@neural-maps/angular';
+import type {HiddenColorClasses,MapColorClassVisibilityEvent,MapItemContext,MapOptions,PreparedMap,PointLayerOptions,TooltipContent,TooltipTextRun} from '@neural-maps/angular';
 
 const bubbleOptions:PointLayerOptions={
   id:'source-bubbles',type:'bubble',minRadius:'1%',maxRadius:'5%',
@@ -11,12 +11,14 @@ const content:TooltipContent={title:{runs:titleRuns},lines:['Literal text',{runs
 const hiddenColorClasses:HiddenColorClasses={regions:[0],layers:{'source-bubbles':[1]}};
 
 /** A consumer fixture: only public package entry points, strict Angular inputs. */
-@Component({selector:'nm-contract-fixture',standalone:true,imports:[NeuralMap],template:`<nm-map #map [data]="data" [options]="options" (colorClassVisibilityChange)="onClassVisibility($event)" /><button (click)="map.setColorClassVisibility(legendId, 0, false)">Hide class</button>`})
+@Component({selector:'nm-contract-fixture',standalone:true,imports:[NeuralMap],template:`<nm-map #map [data]="data" [options]="options" (colorClassVisibilityChange)="onClassVisibility($event)" (hover)="onHover($event)" /><button (click)="map.setColorClassVisibility(legendId, 0, false)">Hide class</button>`})
 export class MapInputContractFixture {
   readonly data=null! as PreparedMap;
   readonly legendId=JSON.stringify(['map',null]);
-  readonly options:MapOptions={hiddenColorClasses,colorLegend:{classToggle:'controlled',indicator:true},onColorClassVisibilityChange:event=>this.onClassVisibility(event),tooltip:{formatter:()=>content,sharedFormatter:()=>content}};
+  readonly options:MapOptions={hiddenColorClasses,colorLegend:{classToggle:'controlled',indicator:true},onColorClassVisibilityChange:event=>this.onClassVisibility(event),onHover:context=>this.onHover(context),tooltip:{formatter:context=>context.aggregate?{title:'Computed aggregate',lines:[String(context.value)]}:context.availability==='absent'?'No measurement':context.sourceValue===null?'Explicit null':content,sharedFormatter:context=>({title:'Original items',lines:context.items.map(item=>item.aggregate?'Computed aggregate':item.availability==='absent'?'No measurement':String(item.sourceValue))})}};
   readonly bubbleOptions=bubbleOptions;
   lastClassVisibility:MapColorClassVisibilityEvent|undefined;
+  lastHover:MapItemContext|undefined;
+  onHover(context:MapItemContext|undefined){this.lastHover=context;}
   onClassVisibility(event:MapColorClassVisibilityEvent){this.lastClassVisibility=event;}
 }
