@@ -9,6 +9,7 @@
     "@angular/compiler-cli": "22.2.3",
     "@angular/core": "22.2.3",
     "@angular/platform-browser": "22.2.3",
+    "@angular/platform-server": "22.2.3",
     "@neural-charts/web": "1.1.0",
     "@neural-maps/core": "file:../../neural-maps-core",
     "@neural-maps/web": "file:../../neural-maps-web",
