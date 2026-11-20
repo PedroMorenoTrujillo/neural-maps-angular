@@ -1,7 +1,7 @@
 import {deferredSsrPointCount} from './ssr-points.js';
 import {afterNextRender,ChangeDetectionStrategy,Component,computed,DestroyRef,effect,ElementRef,inject,input,output,signal,viewChild} from '@angular/core';
 import {createMap} from '@neural-maps/web/map';
-import {renderMapSvg,planWebMap,getMapLabels,pointSymbolPath,getColorLegends,colorLegendViewport,renderColorLegendsSvg,getMapAnnotations,getBubbleLegends,bubbleLegendViewport,renderBubbleLegendsSvg,getPatternDefinitions,getFrameMapPatterns,getFramePatternFill,getFrameMapAppearance,resolveRegionStyle,mapCreditItems,isPointImageResources,getPointImageDefinitions,getPointImageGlyph,getMapItemNormalStyle} from '@neural-maps/web/ssr';
+import {renderMapSvg,planWebMap,getMapLabels,pointSymbolPath,getColorLegends,colorLegendViewport,renderColorLegendsSvg,getMapAnnotations,getBubbleLegends,bubbleLegendViewport,renderBubbleLegendsSvg,getPatternDefinitions,getFrameMapPatterns,getFramePatternFill,getFrameMapAppearance,resolveRegionStyle,mapCreditItems,isPointImageResources,getPointImageDefinitions,getPointImageGlyph,getMapItemNormalStyle,getMapItemClassNames} from '@neural-maps/web/ssr';
 import type {MapItemPaintStyle} from '@neural-maps/web/ssr';
 import type {MapController,MapOptions,PreparedMap,MapRegion,MapCamera,MapFrame,PlannedPoint,PlannedRoute,AreaHit,TilePoint,Position,Bounds,FitBoundsOptions,RasterTileEvent,MapInsetFrame,MapColorLegendContext,MapColorLegendPanel,MapColorClassVisibilityEvent,PlannedAnnotation,MapEvent,MapItemKind,MapItemContext,MapRegionGeometry,MapLabel,PointImageGlyphInput,MapStackEntry} from '@neural-maps/web';
 interface SceneView {readonly id:string;readonly frame:MapFrame;readonly x:number;readonly y:number;readonly width:number;readonly height:number;readonly inset:MapInsetFrame|undefined;readonly clipId:string;readonly patternNamespace:string;}
@@ -82,7 +82,8 @@ let sceneInstances=0;
               @if (scene.tileLayers[entry.index]; as layer) {
               <g [attr.stroke]="layer.style.stroke" [attr.stroke-width]="layer.style.strokeWidth" [attr.opacity]="layer.style.opacity">
               @for (point of layer.points; track point.id) {
-                <path [attr.data-tile]="point.id" [attr.data-tile-layer]="layer.id" [attr.d]="point.path" [attr.fill]="scenePatternFill(view,'tile',point.id,point.name,point.value,point.color,layer.id)" vector-effect="non-scaling-stroke"><title>{{point.name}}</title></path>
+                @let paint = itemNormalStyle(scene,'tile',layer.id,point.id);
+                <path [attr.data-tile]="point.id" [attr.data-tile-layer]="layer.id" [attr.class]="itemClassNames(scene,'tile',layer.id,point.id) ?? null" [attr.d]="point.path" [attr.fill]="paint?.fill ?? scenePatternFill(view,'tile',point.id,point.name,point.value,point.color,layer.id)" [attr.fill-opacity]="paint?.fillOpacity ?? null" [attr.opacity]="paint?.opacity ?? null" [attr.stroke]="paint?.stroke ?? null" [attr.stroke-width]="paint?.strokeWidth ?? null" vector-effect="non-scaling-stroke"><title>{{point.name}}</title></path>
               }
               </g>
               }
@@ -92,7 +93,7 @@ let sceneInstances=0;
               @if (scene.routeLayers[entry.index]; as layer) { @let layerIndex = entry.index;
               @for (route of layer.routes; track route.id; let routeIndex = $index) {
               @let paint = itemNormalStyle(scene,'route',layer.id,route.id);
-              <g [attr.data-route]="route.id" [attr.data-route-layer]="layer.id" [attr.opacity]="paint?.opacity ?? null">
+              <g [attr.data-route]="route.id" [attr.data-route-layer]="layer.id" [attr.class]="itemClassNames(scene,'route',layer.id,route.id) ?? null" [attr.opacity]="paint?.opacity ?? null">
               @if (route.width > 0 && route.opacity > 0 && (!route.body || route.body.bounds || route.startMarker?.bounds || route.endMarker?.bounds)) {
               @if (route.body; as body) {
                 @if (body.bounds) {
@@ -131,7 +132,13 @@ let sceneInstances=0;
             }
             @case ('markers') {
               @for (marker of scene.markers; track marker.id) {
-              <circle [attr.data-marker]="marker.id" cx="0" cy="0" [attr.transform]="'translate('+marker.x+','+marker.y+')'" r="4" [attr.fill]="scenePatternFill(view,'marker',marker.id,marker.name,marker.value ?? null,'#007aff')"><title>{{marker.name}}</title></circle>
+              @let paint = itemNormalStyle(scene,'marker','',marker.id);
+              @let fill = paint?.fill ?? scenePatternFill(view,'marker',marker.id,marker.name,marker.value ?? null,'#007aff');
+              <g [attr.data-marker]="marker.id" [attr.class]="itemClassNames(scene,'marker',undefined,marker.id) ?? null" [attr.transform]="pointPaintTransform(marker,paint)" [attr.opacity]="paint?.opacity ?? null">
+                <circle r="7" [attr.fill]="fill" [attr.fill-opacity]="paint?.fillOpacity ?? 0.16"/>
+                <circle r="3.5" [attr.fill]="fill" [attr.fill-opacity]="paint?.fillOpacity ?? null" [attr.stroke]="paint?.stroke ?? 'white'" [attr.stroke-width]="paint?.strokeWidth ?? 1.5"/>
+                <title>{{marker.name}}</title>
+              </g>
               }
             }
             @case ('point') {
@@ -141,7 +148,7 @@ let sceneInstances=0;
               @let kind = point.count > 1 ? 'cluster' : layer.type;
               @let paint = itemNormalStyle(scene,kind,layer.id,point.id,point.className);
               @let transform = pointPaintTransform(point,paint);
-              <g [attr.opacity]="paint?.opacity ?? null" [attr.data-point]="point.id" [attr.data-layer]="layer.id" [attr.class]="point.className ?? null">
+              <g [attr.opacity]="paint?.opacity ?? null" [attr.data-point]="point.id" [attr.data-layer]="layer.id" [attr.class]="itemClassNames(scene,kind,layer.id,point.id,point.className) ?? null">
               @if (point.radius) {
               @if (pointImageGlyph(point,paint); as image) { <g [attr.transform]="transform+' rotate('+image.rotation+')'" [attr.data-point-image-state]="image.status"><title>{{image.title}}</title>
                 @if (image.status === 'ready') { <use [attr.href]="'#'+image.definitionId" [attr.transform]="'translate('+image.left+' '+image.top+') scale('+image.width+' '+image.height+')'" [attr.opacity]="image.opacity"/> @if (image.strokeWidth) { <rect [attr.x]="image.left" [attr.y]="image.top" [attr.width]="image.width" [attr.height]="image.height" fill="none" [attr.stroke]="image.stroke" [attr.stroke-width]="image.strokeWidth" stroke-linejoin="round"/> } }
@@ -290,7 +297,8 @@ export class NeuralMap {
     return getPointImageGlyph(glyph,this.options().pointImages,this.sceneNamespace);
   }
   protected readonly itemNormalStyle=getMapItemNormalStyle;
-  protected pointPaintTransform(point:PlannedPoint,paint?:MapItemPaintStyle){
+  protected readonly itemClassNames=getMapItemClassNames;
+  protected pointPaintTransform(point:Pick<PlannedPoint,'x'|'y'>,paint?:MapItemPaintStyle){
     const translation='translate('+point.x+','+point.y+')';
     return paint?.radiusScale===undefined?translation:translation+' scale('+paint.radiusScale+')';
   }
