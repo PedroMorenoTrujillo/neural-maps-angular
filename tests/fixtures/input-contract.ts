@@ -11,7 +11,7 @@ const content:TooltipContent={title:{runs:titleRuns},lines:['Literal text',{runs
 const hiddenColorClasses:HiddenColorClasses={regions:[0],layers:{'source-bubbles':[1]}};
 
 /** A consumer fixture: only public package entry points, strict Angular inputs. */
-@Component({selector:'nm-contract-fixture',standalone:true,imports:[NeuralMap],template:`<nm-map #map [data]="data" [options]="options" (colorClassVisibilityChange)="onClassVisibility($event)" (hover)="onHover($event)" /><button (click)="map.setColorClassVisibility(legendId, 0, false)">Hide class</button>`})
+@Component({selector:'nm-contract-fixture',standalone:true,imports:[NeuralMap],template:`<neu-maps #map [data]="data" [options]="options" (colorClassVisibilityChange)="onClassVisibility($event)" (hover)="onHover($event)" /><button (click)="map.setColorClassVisibility(legendId, 0, false)">Hide class</button>`})
 export class MapInputContractFixture {
   readonly data=null! as PreparedMap;
   readonly legendId=JSON.stringify(['map',null]);
