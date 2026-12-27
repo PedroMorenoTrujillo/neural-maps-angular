@@ -34,7 +34,7 @@ test('Angular renderApplication writes two real server SVGs with scoped styles a
  }
  Component({
   selector:'nm-ssr-fixture',standalone:true,imports:[NeuralMap],
-  template:'<nm-map [data]="source" [options]="options" (mapReady)="mounted($event)" /><nm-map [data]="source" [options]="options" (mapReady)="mounted($event)" />',
+  template:'<neu-maps [data]="source" [options]="options" (mapReady)="mounted($event)" /><nm-map [data]="source" [options]="options" (mapReady)="mounted($event)" />',
  })(Fixture);
  const html=await renderApplication(
   context=>bootstrapApplication(Fixture,{providers:[provideServerRendering(),provideClientHydration()]},context),

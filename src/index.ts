@@ -1,7 +1,8 @@
+import {bindMapCallbacks,equivalentMapOptions,type MapCallbacks} from '@neural-maps/web/adapter';
 import {deferredSsrPointCount} from './ssr-points.js';
 import {afterNextRender,ChangeDetectionStrategy,Component,computed,DestroyRef,effect,ElementRef,inject,input,output,signal,viewChild} from '@angular/core';
 import {createMap} from '@neural-maps/web/map';
-import {renderMapSvg,planWebMap,getMapLabels,pointSymbolPath,getColorLegends,colorLegendViewport,renderColorLegendsSvg,getMapAnnotations,getBubbleLegends,bubbleLegendViewport,renderBubbleLegendsSvg,getPatternDefinitions,getFrameMapPatterns,getFramePatternFill,getFrameMapAppearance,resolveRegionStyle,mapCreditItems,isPointImageResources,getPointImageDefinitions,getPointImageGlyph,getMapItemNormalStyle,getMapItemClassNames} from '@neural-maps/web/ssr';
+import {renderMapSvg,planWebMap,getMapGlobe,getMapLabels,pointSymbolPath,getColorLegends,colorLegendViewport,renderColorLegendsSvg,getMapAnnotations,getBubbleLegends,bubbleLegendViewport,renderBubbleLegendsSvg,getPatternDefinitions,getFrameMapPatterns,getFramePatternFill,getFrameMapAppearance,resolveRegionStyle,mapCreditItems,isPointImageResources,getPointImageDefinitions,getPointImageGlyph,getMapItemNormalStyle,getMapItemClassNames} from '@neural-maps/web/ssr';
 import type {MapItemPaintStyle} from '@neural-maps/web/ssr';
 import type {MapController,MapOptions,PreparedMap,MapRegion,MapCamera,MapFrame,PlannedPoint,PlannedRoute,AreaHit,TilePoint,Position,Bounds,FitBoundsOptions,RasterTileEvent,MapInsetFrame,MapColorLegendContext,MapColorLegendPanel,MapColorClassVisibilityEvent,PlannedAnnotation,MapEvent,MapItemKind,MapItemContext,MapRegionGeometry,MapLabel,PointImageGlyphInput,MapStackEntry} from '@neural-maps/web';
 interface SceneView {readonly id:string;readonly frame:MapFrame;readonly x:number;readonly y:number;readonly width:number;readonly height:number;readonly inset:MapInsetFrame|undefined;readonly clipId:string;readonly patternNamespace:string;}
@@ -9,14 +10,14 @@ let sceneInstances=0;
 /** Angular owns fallback SVG nodes during SSR and hydration. One Web owner
  * mounts after hydration; the Core remains entirely framework-independent. */
 @Component({
-  selector:'nm-map',standalone:true,changeDetection:ChangeDetectionStrategy.OnPush,
+  selector:'neu-maps, nm-map',standalone:true,changeDetection:ChangeDetectionStrategy.OnPush,
   styles:':host{display:block;min-width:0}:host>svg{width:100%;height:auto;display:block}',
   template:`<div #surface></div>
   @if (!mounted()) {
     @if (fallback(); as frame) {
       @let appearance = sceneAppearance(frame);
       @let deferredPointCount = sceneDeferredPointCount(frame);
-      <svg data-map-ssr="" [attr.font-family]="appearance.fontFamily" xmlns="http://www.w3.org/2000/svg" [attr.viewBox]="'0 0 '+frame.width+' '+frame.height" role="img" [attr.aria-label]="options().title ?? 'Mapa'">
+      <svg data-map-ssr="" [style.height.px]="options().width === undefined ? frame.height : null" [attr.font-family]="appearance.fontFamily" xmlns="http://www.w3.org/2000/svg" [attr.viewBox]="'0 0 '+frame.width+' '+frame.height" role="img" [attr.aria-label]="options().title ?? 'Mapa'">
         <title>{{options().title ?? 'Neural Maps'}}</title><desc>{{options().description ?? frame.source.attribution}}{{deferredPointCount ? '. '+pointDeferralMessage(deferredPointCount) : ''}}</desc>
         <defs>@for (image of sceneImageDefinitions(frame); track image.id) { <image [attr.id]="image.id" [attr.href]="image.href" width="1" height="1" preserveAspectRatio="none"/> }<clipPath [attr.id]="frameClipId"><rect [attr.width]="frame.width" [attr.height]="frame.height" [attr.rx]="appearance.borderRadius"/></clipPath></defs>
         <g [attr.clip-path]="'url(#'+frameClipId+')'">
@@ -55,6 +56,9 @@ let sceneInstances=0;
             }
             @case ('source') {
               <g [attr.transform]="sceneTransform(scene)">
+              @if (sceneGlobe(scene); as globe) {
+                <circle data-map-globe="" [attr.cx]="globe.cx" [attr.cy]="globe.cy" [attr.r]="globe.radius" [attr.fill]="globe.fill" [attr.stroke]="globe.stroke" [attr.stroke-width]="globe.strokeWidth" vector-effect="non-scaling-stroke" pointer-events="none" aria-hidden="true"/>
+              }
               @for (feature of scene.baseFeatures; track feature.id) {
               @if (feature.path) { @let style = sceneRegionStyle(view,feature,'area'); <path [attr.data-feature]="feature.id" [attr.class]="'nm-region nm-region-area' + (style.className ? ' ' + style.className : '')" [attr.data-region-style]="style.className ?? null" data-region-geometry="area" [attr.data-region-state]="style.state" [attr.d]="feature.path" [attr.data-region-fill]="feature.boundaryPath !== undefined ? '' : null" [attr.fill]="style.fill" fill-rule="evenodd" [attr.stroke]="feature.boundaryPath !== undefined ? 'none' : style.stroke" [attr.stroke-width]="style.strokeWidth" [style.filter]="style.shadowFilter" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke"><title>{{feature.name}}</title></path> }
               @if (feature.boundaryPath) { @let style = sceneRegionStyle(view,feature,'area'); <path [attr.data-feature]="feature.id" [attr.class]="'nm-region nm-region-area' + (style.className ? ' ' + style.className : '')" [attr.data-region-style]="style.className ?? null" data-region-geometry="area" data-region-boundary="" [attr.data-region-state]="style.state" [attr.d]="feature.boundaryPath" fill="none" [attr.stroke]="style.stroke" [attr.stroke-width]="style.strokeWidth" [attr.opacity]="style.opacity" [attr.stroke-dasharray]="style.dash.length ? style.dash.join(' ') : null" vector-effect="non-scaling-stroke" pointer-events="none" aria-hidden="true"/> }
@@ -308,6 +312,7 @@ export class NeuralMap {
   protected readonly bubbleLegendClipId=this.sceneNamespace+'-bubble-clip';
   protected sceneViews(frame:MapFrame):readonly SceneView[]{return [{id:'main',frame,x:0,y:0,width:frame.width,height:frame.height,inset:undefined,clipId:this.sceneNamespace+'-main',patternNamespace:this.sceneNamespace+'-view-0'},...frame.insets.map((inset,i)=>({id:inset.id,frame:inset.frame,x:inset.bounds.left,y:inset.bounds.top,width:inset.bounds.right-inset.bounds.left,height:inset.bounds.bottom-inset.bounds.top,inset,clipId:this.sceneNamespace+'-'+i,patternNamespace:this.sceneNamespace+'-view-'+(i+1)}))];}
   protected sceneAppearance(frame:MapFrame){return getFrameMapAppearance(frame,this.options());}
+  protected sceneGlobe(frame:MapFrame){return getMapGlobe(frame,this.options());}
   protected frameBorderRadius(radius:number,width:number){return Math.max(0,radius-width/2);}
   protected sceneCredits(frame:MapFrame){return mapCreditItems(frame,this.sceneAppearance(frame));}
   protected sceneRegionStyle(view:SceneView,feature:MapRegion,geometry:MapRegionGeometry,layer?:MapFrame['areaLayers'][number]){const selected=layer?this.options().selectedArea?.layerId===layer.id&&this.options().selectedArea?.featureId===feature.id:this.options().selectedId===feature.id,appearance=this.sceneAppearance(view.frame),style=resolveRegionStyle(feature,appearance,selected?'selected':'normal',geometry,layer?{stroke:geometry==='line'?feature.color:geometry==='point'?'none':layer.style.stroke,strokeWidth:geometry==='point'?0:layer.style.strokeWidth,dash:layer.style.dash}:undefined,layer?.id),fill=style.fill==='none'?'none':this.scenePatternFill(view,layer?'area':'region',feature.id,feature.name,feature.value,style.fill,layer?.id),stroke=geometry==='line'&&style.stroke!=='none'?this.scenePatternFill(view,layer?'area':'region',feature.id,feature.name,feature.value,style.stroke,layer?.id):style.stroke;return {...style,fill,stroke};}
@@ -329,8 +334,75 @@ export class NeuralMap {
   private readonly destroyRef=inject(DestroyRef);
   private browserReady=false;
   private controller:MapController|undefined;
-  constructor(){effect(onCleanup=>{const resources=this.options().pointImages;const off=isPointImageResources(resources)?resources.subscribe(()=>this.imageRevision.update(value=>value+1)):undefined;onCleanup(()=>off?.());});afterNextRender(()=>{this.browserReady=true;this.apply();});effect(()=>{this.data();this.options();if(this.browserReady)this.apply();});this.destroyRef.onDestroy(()=>{this.controller?.destroy();this.controller=undefined;});}
-  private apply(){if(this.destroyRef.destroyed)return;const options:MapOptions={...this.options(),onHover:context=>{this.hover.emit(context);this.options().onHover?.(context);},onEvent:event=>{if(!this.destroyRef.destroyed)this.mapEvent.emit(event);this.options().onEvent?.(event);},onAnnotationSelect:annotation=>{this.annotationSelect.emit(annotation);this.options().onAnnotationSelect?.(annotation);},onColorLegendPageChange:(context,page)=>{this.colorLegendPageChange.emit({context,page});this.options().onColorLegendPageChange?.(context,page);},onColorClassVisibilityChange:event=>{if(!this.destroyRef.destroyed)this.colorClassVisibilityChange.emit(event);this.options().onColorClassVisibilityChange?.(event);},onInsetCameraChange:(id,camera)=>{this.insetCameraChange.emit({id,camera});this.options().onInsetCameraChange?.(id,camera);},onRasterTileEvent:event=>{this.rasterTileEvent.emit(event);this.options().onRasterTileEvent?.(event);},onPointSelect:point=>{this.pointSelect.emit(point);this.options().onPointSelect?.(point);},onClusterSelect:point=>{this.clusterSelect.emit(point);return this.options().onClusterSelect?.(point);},onRouteSelect:route=>{this.routeSelect.emit(route);this.options().onRouteSelect?.(route);},onAreaSelect:hit=>{this.areaSelect.emit(hit);this.options().onAreaSelect?.(hit);},onTileSelect:tile=>{this.tileSelect.emit(tile);this.options().onTileSelect?.(tile);},onLayerVisibilityChange:hidden=>{this.layerVisibilityChange.emit(hidden);this.options().onLayerVisibilityChange?.(hidden);},onSelect:feature=>{this.featureSelect.emit(feature);this.options().onSelect?.(feature);},onMarkerSelect:id=>{this.markerSelect.emit(id);this.options().onMarkerSelect?.(id);},onCameraChange:camera=>{this.cameraChange.emit(camera);this.options().onCameraChange?.(camera);}};const result=this.controller?this.controller.update(this.data(),options):createMap(this.surface().nativeElement,this.data(),options);if(result.status==='invalid'){this.diagnostic.emit(result.diagnostic.message);return;}if(!this.controller){this.controller=result.value as MapController;this.mounted.set(true);this.mapReady.emit(this.controller);}}
+  private readonly observesAnnotations=signal(false);
+  private last?:{data:PreparedMap;options:MapOptions;annotation:boolean;refresh:(options:MapOptions)=>void};
+  private readonly callbacks:MapCallbacks={
+    onMapEvent:event=>{if(!this.destroyRef.destroyed)this.mapEvent.emit(event);},
+    onHover:value=>this.hover.emit(value),
+    onAnnotationSelect:value=>this.annotationSelect.emit(value),
+    onColorLegendPageChange:value=>this.colorLegendPageChange.emit(value),
+    onColorClassVisibilityChange:value=>this.colorClassVisibilityChange.emit(value),
+    onInsetCameraChange:value=>this.insetCameraChange.emit(value),
+    onRasterTileEvent:value=>this.rasterTileEvent.emit(value),
+    onPointSelect:value=>this.pointSelect.emit(value),
+    onClusterSelect:value=>this.clusterSelect.emit(value),
+    onRouteSelect:value=>this.routeSelect.emit(value),
+    onAreaSelect:value=>this.areaSelect.emit(value),
+    onTileSelect:value=>this.tileSelect.emit(value),
+    onLayerVisibilityChange:value=>this.layerVisibilityChange.emit(value),
+    onFeatureSelect:value=>this.featureSelect.emit(value),
+    onMarkerSelect:value=>this.markerSelect.emit(value),
+    onCameraChange:value=>this.cameraChange.emit(value),
+  };
+  constructor(){
+    // OutputEmitterRef has no public observed flag. Count live subscriptions
+    // through its public API, including bindings added by Angular templates.
+    const subscribe=this.annotationSelect.subscribe.bind(this.annotationSelect);
+    let listeners=0;
+    this.annotationSelect.subscribe=listener=>{
+      const subscription=subscribe(listener);
+      if(++listeners===1)this.observesAnnotations.set(true);
+      let live=true;
+      return {unsubscribe:()=>{
+        if(!live)return;
+        live=false;
+        subscription.unsubscribe();
+        if(--listeners===0&&!this.destroyRef.destroyed)this.observesAnnotations.set(false);
+      }};
+    };
+    effect(onCleanup=>{
+      const resources=this.options().pointImages;
+      if(isPointImageResources(resources))onCleanup(resources.subscribe(()=>this.imageRevision.update(value=>value+1)));
+    });
+    afterNextRender(()=>{this.browserReady=true;this.apply();});
+    effect(()=>{
+      this.data();this.options();this.observesAnnotations();
+      if(this.browserReady)this.apply();
+    });
+    this.destroyRef.onDestroy(()=>{this.controller?.destroy();this.controller=undefined;this.last=undefined;});
+  }
+  private apply(){
+    if(this.destroyRef.destroyed)return;
+    const options=this.options(),data=this.data();
+    const annotation=this.observesAnnotations()||!!options.onAnnotationSelect;
+    if(this.last&&this.last.data===data&&this.last.annotation===annotation&&equivalentMapOptions(this.last.options,options)){
+      this.last.refresh(options);
+      this.last.options=options;
+      return;
+    }
+    const {bound,refresh}=bindMapCallbacks(options,()=>this.callbacks,annotation);
+    const surface=this.surface().nativeElement;
+    const result=this.controller?this.controller.update(data,bound):createMap(surface,data,bound);
+    if(result.status==='invalid'){this.diagnostic.emit(result.diagnostic.message);return;}
+    this.last={data,options,annotation,refresh};
+    if(!this.controller){
+      this.controller=result.value as MapController;
+      const fallback=surface.nextElementSibling;
+      if(fallback?.hasAttribute('data-map-ssr'))fallback.setAttribute('style','display:none');
+      this.mounted.set(true);
+      this.mapReady.emit(this.controller);
+    }
+  }
   exportSvg(){return this.controller?{status:'ok' as const,value:this.controller.exportSvg()}:renderMapSvg(this.data(),this.options());}
   exportAnnotationsJson(){return this.controller?this.controller.exportAnnotationsJson():JSON.stringify({schema:'neural-map-annotations-export/1',layers:this.options().annotationLayers??[]},null,2);}
   exportColorLegendSvg(){if(this.controller)return {status:'ok' as const,value:this.controller.exportColorLegendSvg()};const result=planWebMap(this.data(),this.options());return result.status==='invalid'?result:renderColorLegendsSvg(result.value,this.options());}

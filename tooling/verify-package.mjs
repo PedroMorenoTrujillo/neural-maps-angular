@@ -2,7 +2,8 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 const root=new URL('../',import.meta.url),pkg=JSON.parse(readFileSync(new URL('package.json',root))),name=pkg.name.split('/').at(-1);
-assert(/^0\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(pkg.version),'Neural Maps must remain in the authorized 0.x version series.');
+assert(/^1\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(pkg.version),'Expected a Neural Maps 1.x release.');
+assert.equal(pkg.peerDependencies?.['@neural-maps/web'],pkg.version,'Neural Maps packages must use the same release version.');
 assert.equal(pkg.private,undefined,'The library manifest must remain publishable; publication requires user permission.');
 if(name==='core'){
  assert.equal(pkg.dependencies,undefined,'Core must have no runtime dependencies.');
@@ -11,7 +12,7 @@ if(name==='core'){
 for(const group of ['dependencies','peerDependencies'])for(const version of Object.values(pkg[group]??{}))assert(!/^(?:file:|link:|workspace:)/.test(version),'Local development paths must not enter the library manifest.');
 const tar=gunzipSync(readFileSync(new URL('artifacts/neural-maps-'+name+'-'+pkg.version+'.tgz',root))),files=new Map();
 for(let offset=0;offset+512<=tar.length;){const header=tar.subarray(offset,offset+512),path=header.toString('utf8',0,100).replace(/\0.*$/s,''),size=parseInt(header.toString('utf8',124,136).replace(/\0.*$/s,'').trim(),8)||0;if(!path)break;files.set(path,tar.subarray(offset+512,offset+512+size));offset+=512+Math.ceil(size/512)*512;}
-for(const file of ['package/package.json','package/dist/index.js','package/dist/index.d.ts','package/LICENSE','package/README.md'])assert(files.has(file),'Missing '+file);
+for(const file of ['package/package.json','package/dist/index.js','package/dist/index.d.ts','package/LICENSE','package/README.md','package/CHANGELOG.md'])assert(files.has(file),'Missing '+file);
 assert(![...files.keys()].some(f=>f.includes('node_modules')||f.includes('/tests/')||f.includes('/development/')||f.includes('.git')),'Archive contains development files.');
 if(name==='angular')assert(files.get('package/dist/index.js').toString().includes('ɵɵngDeclareComponent'),'Expected Angular partial AOT.');
 assert.deepEqual(JSON.parse(files.get('package/package.json')),pkg);

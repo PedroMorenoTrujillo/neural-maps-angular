@@ -31,7 +31,7 @@ test('Angular initial SVG and mounted Web retain canonical threshold/relative bu
     const settle=async()=>{for(let i=0;i<3;i++){ref.changeDetectorRef.detectChanges();await new Promise(resolve=>setTimeout(resolve,0));}};
     async function create(mode,settings){
       globalThis.ngServerMode=mode==='server';platform=platformBrowser([{provide:PLATFORM_ID,useValue:mode}]);app=await createApplication({providers:[provideZonelessChangeDetection(),{provide:PLATFORM_ID,useValue:mode}]},{platformRef:platform});
-      const host=doc.createElement('nm-map');doc.body.append(host);Object.defineProperty(host,'clientWidth',{value:settings.width,configurable:true});
+      const host=doc.createElement('neu-maps');doc.body.append(host);Object.defineProperty(host,'clientWidth',{value:settings.width,configurable:true});
       mountedOwner=undefined;ref=createComponent(NeuralMap,{hostElement:host,environmentInjector:app.injector});ref.instance.mapReady.subscribe(owner=>mountedOwner=owner);ref.setInput('data',data);ref.setInput('options',settings);app.attachView(ref.hostView);await settle();return host;
     }
     function teardown(){if(ref){app.detachView(ref.hostView);ref.destroy();ref=undefined;}app?.destroy();app=undefined;platform?.destroy();platform=undefined;doc.body.replaceChildren();}
